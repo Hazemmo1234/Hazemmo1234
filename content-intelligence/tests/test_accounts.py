@@ -540,3 +540,11 @@ def test_instagram_token_pasted_twice_is_kept_once(monkeypatch):
     t = "EAA" + "".join(chr(97 + i % 26) for i in range(180))
     monkeypatch.setattr("getpass.getpass", lambda prompt: t * 2)
     assert instagram._hidden("x") == t
+
+
+def test_dashboard_in_codespaces_accepts_only_its_own_address(capsys):
+    from engine.__main__ import dashboard_command
+    assert "--server.corsAllowedOrigins" not in dashboard_command({})
+    cmd = dashboard_command({"CODESPACE_NAME": "x-y", "GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN": "app.github.dev"})
+    assert cmd[cmd.index("--server.corsAllowedOrigins") + 1] == "https://x-y-8501.app.github.dev"
+    assert cmd[cmd.index("--server.address") + 1] == "127.0.0.1" and "false" not in cmd[cmd.index("--server.port"):]

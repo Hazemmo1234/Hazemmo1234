@@ -2,6 +2,7 @@
 import argparse
 import json
 import logging
+import os
 import re
 import sys
 import traceback
@@ -140,6 +141,17 @@ def _own(platform, a):
         _json(rows, ["title", "url", "kind", "published_at", "metrics", "ratio", "baseline", "baseline_n", "verdict", "why"], a.limit)
     else:
         print(json.dumps(accounts.questions(con, platform), ensure_ascii=False, indent=1))
+
+
+def dashboard_command(env):
+    cmd = [sys.executable, "-m", "streamlit", "run", str(config.ROOT / "dashboard" / "app.py"), "--server.address", "127.0.0.1", "--browser.gatherUsageStats", "false"]
+    name, domain = env.get("CODESPACE_NAME"), env.get("GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN")
+    if name and domain:
+        # GitHub shows the page at its own address, private to the owner. Accept that one address and no other.
+        address = f"https://{name}-8501.{domain}"
+        print(f"\nOpen this address in the browser: {address}\nIt is private to your GitHub account. Keep port 8501 Private. To stop: Ctrl+C\n", flush=True)
+        cmd += ["--server.port", "8501", "--server.headless", "true", "--server.corsAllowedOrigins", address]
+    return cmd
 
 
 def key_problem(k):
@@ -304,7 +316,7 @@ def main():
         return
     if a.cmd == "dashboard":
         import subprocess
-        sys.exit(subprocess.call([sys.executable, "-m", "streamlit", "run", str(config.ROOT / "dashboard" / "app.py"), "--server.address", "127.0.0.1", "--browser.gatherUsageStats", "false"]))
+        sys.exit(subprocess.call(dashboard_command(os.environ)))
     if a.cmd in ("youtube", "instagram"):
         try:
             return own(a)
