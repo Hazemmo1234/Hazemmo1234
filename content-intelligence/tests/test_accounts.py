@@ -524,3 +524,10 @@ def test_dashboard_shows_own_data_without_token(token, tmp_path, monkeypatch):
     assert not at.exception, at.exception
     text = " ".join(str(e.value) for k in ("markdown", "success", "caption", "info", "warning", "metric") for e in getattr(at, k))
     assert "Connected" in text and "fresh" in text and TOKEN not in text and "900" in text
+
+
+def test_pasted_key_is_checked_without_repeating_it():
+    from engine.__main__ import key_problem
+    assert key_problem(KEY) is None and key_problem("AQ." + "a1_-" * 12) is None
+    for bad, word in (("", "nothing"), ("./ci youtube key", "command"), (KEY * 2, "twice"), (KEY[:12], "12 characters"), (KEY + " x", "characters")):
+        assert word in key_problem(bad) and KEY[:12] not in key_problem(bad)

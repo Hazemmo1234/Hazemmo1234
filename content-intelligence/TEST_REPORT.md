@@ -16,7 +16,7 @@
 | Public-page collector in the first version | Passed: 68 requests worked, 11 single videos failed; stopped by hand after 8 minutes |
 | Own-account screens in Chromium | Passed with made-up data in a temporary folder |
 
-## Automated: 152 passed
+## Automated: 153 passed
 
 `.venv/bin/python -m pytest -q`, about 30 seconds, no network. Covers the official connections with answers shaped like Google's and Meta's documentation: error types, quotas, token renewal, login checks, missing metrics, missing permissions, history, separation of own and competitor data, and that no token reaches an address, log, report or Git. Also covers Arabic text handling, trend rules, scoring, confidence, outliers, gaps, injury stories, parsers, privacy cleaning, reports, backup and all dashboard sections. Reddit and the YouTube Data API are tested on saved samples only.
 

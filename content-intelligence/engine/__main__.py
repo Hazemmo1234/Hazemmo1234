@@ -142,6 +142,19 @@ def _own(platform, a):
         print(json.dumps(accounts.questions(con, platform), ensure_ascii=False, indent=1))
 
 
+def key_problem(k):
+    """Why this cannot be a Google API key, or None. Never repeats what was pasted."""
+    if not k:
+        return "nothing arrived. Paste the key before you press Enter."
+    if "ci youtube" in k or "install.sh" in k:
+        return "that was the command, not the key. Start this command first, then copy the key from Google, then paste it here."
+    if len(k) % 2 == 0 and k[:len(k) // 2] == k[len(k) // 2:]:
+        return "the key was pasted twice. Paste it once."
+    if not re.fullmatch(r"[\w.-]{30,200}", k, re.ASCII):
+        return f"{len(k)} characters arrived, and they do not look like a Google API key. Copy it again with the copy button next to the key."
+    return None
+
+
 def own(a):
     """Your own accounts. Uses the private database only."""
     if a.action == "disconnect" and a.delete_data:
@@ -155,8 +168,9 @@ def own(a):
         if a.action == "key":
             import getpass
             k = getpass.getpass("Paste the API key (it stays invisible), then press Enter: ").strip()
-            if not re.fullmatch(r"[\w-]{30,100}", k):
-                raise SystemExit("That does not look like a Google API key. Nothing was saved.")
+            why = key_problem(k)
+            if why:
+                raise SystemExit(f"Nothing was saved: {why}")
             config.save_env("YOUTUBE_API_KEY", k)
             print("Saved in .env on this computer only. Next: ./ci youtube test")
         elif a.action == "test":
