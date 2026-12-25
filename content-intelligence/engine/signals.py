@@ -6,6 +6,7 @@ from math import log1p
 from statistics import median
 
 from . import config
+from .collectors import youtube_api
 from .text import normalize, title_tokens
 from .timeutil import age_days, days_ago, now
 from .trends import classify
@@ -64,7 +65,7 @@ def search_signals(con, tid):
         out[key] = c[0] if c else None
     out["measured"] = bool(out["terms"])
     sg = con.execute("SELECT s.text, s.norm, s.intent, s.language, MIN(s.rank) rank, GROUP_CONCAT(DISTINCT s.property) props, MAX(s.last_seen) seen, MAX(k.proxy=0) exact FROM suggestions s "
-                     "JOIN keywords k ON k.id=s.keyword_id WHERE k.topic_id=? GROUP BY s.norm ORDER BY rank", (tid,)).fetchall()
+                     "JOIN keywords k ON k.id=s.keyword_id WHERE k.topic_id=? AND (s.property!='youtube' OR ?) GROUP BY s.norm ORDER BY rank", (tid, not youtube_api.active())).fetchall()
     # Phrases found through a broader proxy term ("بادل" -> "حجز بادل") count only if they match the topic itself
     fits = lambda t, exact: exact or tid in _matcher().match(t)  # noqa: E731
     out["suggestions"] = [dict(r) for r in sg if fits(r["text"], r["exact"])]
@@ -139,7 +140,7 @@ def discussion_signals(con, tid):
 def gap_signals(con, tid, disc, search):
     """What people ask versus what Arabic videos cover."""
     asp = aspects()
-    vids = con.execute("SELECT v.id, v.title, v.description, tr.text tr FROM videos v JOIN item_topics it ON it.item_type='video' AND it.item_id=v.id LEFT JOIN transcripts tr ON tr.video_id=v.id "
+    vids = con.execute("SELECT v.id, v.title, v.description, tr.text tr FROM v_video_latest v JOIN item_topics it ON it.item_type='video' AND it.item_id=v.id LEFT JOIN transcripts tr ON tr.video_id=v.id "
                        "WHERE it.topic_id=? AND v.language IN ('ar','arz')", (tid,)).fetchall()
     texts = [normalize(" ".join(filter(None, (v["title"], v["description"], v["tr"])))) for v in vids]
     asks = [normalize(d["excerpt"] or d["title"] or "") for d in disc["items"] if d["is_question"]] + [s["norm"] for s in search["suggestions"] if s["language"] != "en"]
@@ -187,10 +188,10 @@ def topic_signals(con, tid):
     s = {"search": search_signals(con, tid), "discussion": discussion_signals(con, tid), "news": news_signals(con, tid), "science": science_signals(con, tid)}
     v = outliers(con, tid)
     ar = [x for x in v if x["language"] in ("ar", "arz")]
-    s["video"] = {"total": len(v), "arabic": len(ar), "with_baseline": sum(x["ratio"] is not None for x in v), "outliers": [x for x in v if x["outlier"]], "top": sorted(v, key=lambda x: -x["views"])[:8], "items": v}
+    s["video"] = {"total": len(v), "arabic": len(ar), "with_baseline": sum(x["ratio"] is not None for x in v), "outliers": [x for x in v if x["outlier"]], "top": sorted(v, key=lambda x: -x["views"])[:8], "items": v, "official": youtube_api.active()}
     s["gap"] = gap_signals(con, tid, s["discussion"], s["search"])
-    s["worked"] = {"search": s["search"]["measured"], "suggest": source_worked(con, "google_suggest", "youtube_suggest"), "discussion": source_worked(con, "youtube_comments", "reddit"),
-                   "news": source_worked(con, "gdelt", "google_news", "publisher_rss"), "science": source_worked(con, "pubmed", "europepmc"), "video": source_worked(con, "youtube_api", "youtube_keyless")}
+    s["worked"] = {"search": s["search"]["measured"], "suggest": source_worked(con, "google_suggest", "youtube_suggest"), "discussion": source_worked(con, *(() if youtube_api.active() else ("youtube_comments",)), "reddit"),
+                   "news": source_worked(con, "gdelt", "google_news", "publisher_rss"), "science": source_worked(con, "pubmed", "europepmc")}
     return s
 
 
@@ -250,6 +251,8 @@ def injury_stories(con, days=14, min_outlets=3):
 def channel_table(con):
     from .accounts import own_youtube_id
     rows, mine = [], own_youtube_id()
+    if youtube_api.active():
+        return rows
     for c in con.execute("SELECT * FROM channels"):
         if c["external_id"] == mine:
             continue

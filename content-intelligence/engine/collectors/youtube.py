@@ -1,134 +1,18 @@
-"""YouTube: search, channel baselines, comments, captions.
+"""YouTube without a key: public pages through yt-dlp, metadata only.
 
-Backend A: official YouTube Data API v3 (free key in .env). Preferred. No OAuth: only public data is read.
-Backend B: public pages through yt-dlp, metadata only. The fallback when there is no key, or the key does not work.
-Every stored record names the backend that produced it (youtube_api or youtube_keyless).
+Used only while no API key is set. With a key, every function here hands over to youtube_api.py or stays off:
+YouTube's Developer Policies (III.E.6, III.I.14) do not allow API users to read YouTube in any other way.
 """
-import os
 import re
 
-from .. import config, http, usage
+from .. import config
 from ..db import link, matcher
 from ..http import Blocked, SourceError
 from ..text import classify_intent, detect_language, egypt_signal, excerpt, is_question, is_spam, normalize, redact
-from ..timeutil import days_ago, iso, parse, utcnow
+from ..timeutil import iso, parse, utcnow
+from . import youtube_api
 from .base import Run, Skip, log
-
-
-def duration_seconds(s):
-    m = re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?", s or "")
-    if not m:
-        return None
-    d, h, mi, se = (int(x or 0) for x in m.groups())
-    return d * 86400 + h * 3600 + mi * 60 + se
-
-
-def _int(x):
-    try:
-        return int(x)
-    except (TypeError, ValueError):
-        return None
-
-
-class KeyProblem(Blocked):
-    """The API key itself does not work. The keyless fallback may take over."""
-
-
-class QuotaReached(Blocked):
-    """Today's free allowance is used. Wait for tomorrow; never switch to another route to get around it."""
-
-
-def api_error(r, bucket):
-    """Turn Google's error answer into one clear exception. Google's own text is not repeated: it can contain project details."""
-    try:
-        e = r.json().get("error", {})
-    except (ValueError, AttributeError):
-        e = {}
-    if not isinstance(e, dict):
-        e = {}
-    reasons = {str(x.get("reason")) for x in (e.get("errors") or []) + (e.get("details") or []) if isinstance(x, dict) and x.get("reason")}
-    msg = str(e.get("message", "")).lower()
-    if (reasons & {"rateLimitExceeded", "userRateLimitExceeded", "RATE_LIMIT_EXCEEDED"} or r.status_code == 429) and "per day" not in msg and "quotaExceeded" not in reasons:
-        return http.RateLimited("YouTube API asks to slow down")
-    if reasons & {"quotaExceeded", "dailyLimitExceeded", "RATE_LIMIT_EXCEEDED", "rateLimitExceeded"}:
-        return QuotaReached(f"YouTube API: today's free {'search ' if bucket == 'search' else ''}quota is used up. It resets at midnight Pacific time")
-    if "commentsDisabled" in reasons:
-        return SourceError("comments are disabled on this video")
-    if reasons & {"accessNotConfigured", "SERVICE_DISABLED"}:
-        return KeyProblem("the key works, but YouTube Data API v3 is not enabled in its Google Cloud project")
-    if reasons & {"API_KEY_INVALID", "keyInvalid"} or "api key not valid" in msg:
-        return KeyProblem("Google says this API key is not valid. Check YOUTUBE_API_KEY in .env")
-    if any("BLOCKED" in x or x == "ipRefererBlocked" for x in reasons):
-        return KeyProblem("the key's restrictions refuse this use. Restrict it to YouTube Data API v3, with no website or IP restriction that excludes this computer")
-    if r.status_code in (401, 403) and bucket != "comments":
-        return KeyProblem(f"YouTube API refused the key ({r.status_code} {', '.join(sorted(reasons)) or 'no reason given'})")
-    return SourceError(f"YouTube API answered {r.status_code} ({', '.join(sorted(reasons)) or 'no reason given'})")
-
-
-class ApiBackend:
-    name = "youtube_api"
-
-    def __init__(self, key, region):
-        self.key, self.region = key, region
-
-    def _get(self, path, **params):
-        bucket = "search" if path == "search" else "general"
-        if usage.used("youtube", bucket) >= usage.caps()[bucket]:
-            raise QuotaReached(f"this tool's own daily limit for {'searches' if bucket == 'search' else 'units'} is reached ({usage.caps()[bucket]:,}). It continues tomorrow")
-        usage.add("youtube", bucket, path)       # counted first: Google charges failed requests too
-        # The key travels in a header, so it never appears in an address or a log.
-        r = http.get(f"https://www.googleapis.com/youtube/v3/{path}", {k: v for k, v in params.items() if v is not None}, pause=0.15, headers={"X-Goog-Api-Key": self.key}, raw=True)
-        if r.status_code != 200:
-            raise api_error(r, "comments" if path == "commentThreads" else bucket)
-        return r.json()
-
-    def _videos(self, ids):
-        out = []
-        for i in range(0, len(ids), 50):
-            for v in self._get("videos", part="snippet,statistics,contentDetails", id=",".join(ids[i:i + 50]), maxResults=50).get("items", []):
-                sn, st = v["snippet"], v.get("statistics", {})
-                # A count the owner hides is absent from the answer. It stays None, never 0.
-                out.append({"id": v["id"], "title": sn["title"], "description": sn.get("description"), "channel_id": sn["channelId"], "channel": sn["channelTitle"],
-                            "published": sn["publishedAt"], "precision": "exact", "duration": duration_seconds(v.get("contentDetails", {}).get("duration")),
-                            "views": _int(st.get("viewCount")), "likes": _int(st.get("likeCount")), "comments": _int(st.get("commentCount"))})
-        return out
-
-    def search(self, q, n, lang):
-        d = self._get("search", part="id", q=q, type="video", maxResults=min(n, 50), regionCode=self.region, relevanceLanguage="en" if lang == "en" else "ar")
-        return self._videos([i["id"]["videoId"] for i in d.get("items", []) if i["id"].get("videoId")])
-
-    def details(self, ids):
-        return self._videos(ids)
-
-    def find_channel(self, ref):
-        """Channel id and title from a UC id, a link or a @handle."""
-        m, h = re.search(r"UC[\w-]{22}", ref), re.search(r"@([^/?\s]+)", ref)
-        d = self._get("channels", part="snippet", **({"id": m.group(0)} if m else {"forHandle": h.group(1) if h else ref.strip()}))
-        if not d.get("items"):
-            raise SourceError("channel not found")
-        return d["items"][0]["id"], d["items"][0]["snippet"]["title"]
-
-    def channel(self, ext, n, arabic=False):
-        d = self._get("channels", part="snippet,statistics,contentDetails", id=ext)
-        if not d.get("items"):
-            raise SourceError("channel not found")
-        c = d["items"][0]
-        st = c.get("statistics", {})
-        info = {"country": c["snippet"].get("country"), "title": c["snippet"]["title"], "subscribers": None if st.get("hiddenSubscriberCount") else _int(st.get("subscriberCount")),
-                "views": _int(st.get("viewCount")), "videos": _int(st.get("videoCount"))}
-        ids, token = [], None
-        while len(ids) < n:
-            pl = self._get("playlistItems", part="contentDetails", playlistId=c["contentDetails"]["relatedPlaylists"]["uploads"], maxResults=min(n - len(ids), 50), pageToken=token)
-            ids += [i["contentDetails"]["videoId"] for i in pl.get("items", [])]
-            token = pl.get("nextPageToken")
-            if not token:
-                break
-        return info, self._videos(ids)
-
-    def comments(self, vid, n):
-        d = self._get("commentThreads", part="snippet", videoId=vid, maxResults=min(n, 100), order="relevance", textFormat="plainText")
-        return [{"id": i["id"], "text": i["snippet"]["topLevelComment"]["snippet"]["textDisplay"], "likes": i["snippet"]["topLevelComment"]["snippet"].get("likeCount"),
-                 "replies": i["snippet"].get("totalReplyCount"), "published": i["snippet"]["topLevelComment"]["snippet"]["publishedAt"], "precision": "exact"} for i in d.get("items", [])]
+from .youtube_api import _int
 
 
 class KeylessBackend:
@@ -222,32 +106,6 @@ class _Quiet:
     def error(self, m): pass
 
 
-_bad_key = False
-
-
-def backend():
-    region = config.settings()["region"]
-    key = os.environ.get("YOUTUBE_API_KEY")
-    return ApiBackend(key, region) if key and not _bad_key else KeylessBackend(region)
-
-
-def key_works():
-    """One cheap call (1 unit). A refused key switches this run to the fallback, and says so."""
-    global _bad_key
-    b = backend()
-    if not isinstance(b, ApiBackend):
-        return False
-    try:
-        b._get("videos", part="id", id="jNQXAC9IVRw")
-    except KeyProblem as e:
-        _bad_key = True
-        log.warning("youtube_api | %s. Using the keyless fallback for this run; its records are labelled youtube_keyless", e)
-        return False
-    except SourceError as e:
-        log.warning("youtube_api | %s", e)
-    return True
-
-
 def is_arabic_channel(con, ext):
     """Arabic letters in the channel name, or at least 30% Arabic titles among its stored videos."""
     r = con.execute("SELECT c.title, AVG(v.language IN ('ar','arz')) s, COUNT(v.id) n FROM channels c LEFT JOIN videos v ON v.channel_id=c.id WHERE c.external_id=?", (ext,)).fetchone()
@@ -286,35 +144,24 @@ def store_video(con, v, source, m, forced=()):
 
 
 def collect(con, force=False, topic=None):
+    if youtube_api.active():
+        return youtube_api.collect(con, force, topic)
     s = config.settings()
     cfg = s["youtube"]
-    key_works()
-    b = backend()
+    b = KeylessBackend(s["region"])
     m = matcher()
     mine = own_channel_id()
     with Run(con, b.name, force) as run:
         qs = con.execute("SELECT k.* FROM keywords k JOIN topics t ON t.id=k.topic_id WHERE k.probe=1 AND t.active=1 AND (? IS NULL OR t.id=?) "
                          "ORDER BY CASE k.language WHEN 'arz' THEN 0 WHEN 'en' THEN 1 ELSE 2 END, t.fit DESC, k.id", (topic, topic)).fetchall()
 
-        room = usage.caps()["search"] - usage.used("youtube", "search") if b.name == "youtube_api" else cfg["max_queries"]
-
-        used_up = []
-
         def search(k):
-            try:
-                found = b.search(k["text"], cfg["results_per_query"], k["language"])
-            except QuotaReached:
-                used_up.append(1)
-                raise
-            for v in found:
+            for v in b.search(k["text"], cfg["results_per_query"], k["language"]):
                 run.count(store_video(con, v, b.name, m)[0])
         for i, k in enumerate(run.units(qs, cfg["refresh_hours"], lambda k: "search|" + k["norm"])):
-            if i >= min(cfg["max_queries"], room):
+            if i >= cfg["max_queries"]:
                 break
             run.attempt("search|" + k["norm"], lambda: search(k))
-            if used_up:         # channels and videos have their own allowance, so they still run
-                run.stop = False
-                break
 
         # Baselines: channels with topic-relevant videos, competitors and Arabic channels first
         chans = con.execute(
@@ -335,61 +182,13 @@ def collect(con, force=False, topic=None):
                 break
             run.attempt("channel|" + c["e"], lambda: baseline(c))
 
-        if b.name == "youtube_api":
-            refresh(con, run, b, m, cfg, topic)
-        else:
-            # Exact dates for the strongest videos that still lack one
-            need = con.execute(
-                "SELECT DISTINCT v.external_id e FROM v_video_latest v JOIN item_topics it ON it.item_type='video' AND it.item_id=v.id WHERE v.published_at IS NULL "
-                "AND (? IS NULL OR it.topic_id=?) ORDER BY v.language IN ('arz','ar') DESC, v.views DESC LIMIT ?", (topic, topic, cfg["max_details"])).fetchall()
-            for r in run.units(need, 24 * 365, lambda r: "detail|" + r["e"]):
-                run.attempt("detail|" + r["e"], lambda: [store_video(con, v, b.name, m) for v in b.details([r["e"]])])
-    purge_api_data(con)
+        # Exact dates for the strongest videos that still lack one
+        need = con.execute(
+            "SELECT DISTINCT v.external_id e FROM v_video_latest v JOIN item_topics it ON it.item_type='video' AND it.item_id=v.id WHERE v.published_at IS NULL "
+            "AND (? IS NULL OR it.topic_id=?) ORDER BY v.language IN ('arz','ar') DESC, v.views DESC LIMIT ?", (topic, topic, cfg["max_details"])).fetchall()
+        for r in run.units(need, 24 * 365, lambda r: "detail|" + r["e"]):
+            run.attempt("detail|" + r["e"], lambda: [store_video(con, v, b.name, m) for v in b.details([r["e"]])])
     return run
-
-
-def refresh(con, run, b, m, cfg, topic):
-    """Re-read stored videos, 50 for 1 unit: exact dates, current counts, one more snapshot each."""
-    due = [r[0] for r in con.execute(
-        "SELECT v.external_id FROM videos v WHERE (v.api_checked_at IS NULL OR v.api_checked_at<?) AND (? IS NULL OR v.id IN (SELECT item_id FROM item_topics WHERE item_type='video' AND topic_id=?)) "
-        "ORDER BY EXISTS(SELECT 1 FROM item_topics WHERE item_type='video' AND item_id=v.id) DESC, v.api_checked_at", (days_ago(cfg["stats_refresh_hours"] / 24), topic, topic))]
-
-    def batch(ids):
-        got = b.details(ids)
-        for v in got:
-            run.count(store_video(con, v, b.name, m)[0])
-        gone = set(ids) - {v["id"] for v in got}
-        for i in gone:      # deleted or private: YouTube's policy asks us to drop what the API gave us about it
-            con.execute("UPDATE videos SET api_checked_at=? WHERE external_id=?", (utcnow(), i))
-            con.execute("DELETE FROM video_metrics WHERE source_id='youtube_api' AND video_id=(SELECT id FROM videos WHERE external_id=?)", (i,))
-        if gone:
-            log.info("youtube_api: %d stored videos are no longer public", len(gone))
-    for i in range(0, len(due), 50):
-        if run.stop:
-            break
-        run.attempt(f"refresh|{i // 50}", lambda: batch(due[i:i + 50]))
-
-
-def purge_api_data(con):
-    """YouTube's developer policy III.E.4: data read without the owner's authorization is refreshed or deleted within 30 days."""
-    old = days_ago(min(config.settings()["youtube"]["api_retention_days"], 30))
-    n = con.execute("DELETE FROM video_metrics WHERE source_id='youtube_api' AND collected_at<?", (old,)).rowcount
-    con.execute("UPDATE videos SET description=NULL WHERE last_source_id='youtube_api' AND collected_at<?", (old,))
-    for i in [r[0] for r in con.execute("SELECT id FROM videos WHERE source_id='youtube_api' AND last_source_id='youtube_api' AND collected_at<?", (old,))]:
-        for t in ("video_metrics", "transcripts"):
-            con.execute(f"DELETE FROM {t} WHERE video_id=?", (i,))
-        con.execute("DELETE FROM item_topics WHERE item_type='video' AND item_id=?", (i,))
-        con.execute("DELETE FROM videos WHERE id=?", (i,))
-    con.execute("UPDATE channels SET subscribers=NULL WHERE source_id='youtube_api' AND collected_at<?", (old,))
-    ids = [r[0] for r in con.execute("SELECT id FROM discussions WHERE via='youtube_api' AND last_seen<?", (old,))]
-    for i in ids:
-        con.execute("DELETE FROM discussion_metrics WHERE discussion_id=?", (i,))
-        con.execute("DELETE FROM item_topics WHERE item_type='discussion' AND item_id=?", (i,))
-        con.execute("DELETE FROM discussions WHERE id=?", (i,))
-    con.commit()
-    if n or ids:
-        log.info("youtube_api: removed %d statistics and %d comments older than 30 days, as YouTube's policy requires", n, len(ids))
-    return n, len(ids)
 
 
 def own_channel_id():
@@ -428,9 +227,10 @@ def store_comment(con, c, video_row, m, via="youtube_keyless"):
 
 
 def collect_comments(con, force=False, topic=None):
+    if youtube_api.active():
+        return youtube_api.collect_comments(con, force, topic)
     cfg = config.settings()["youtube"]
-    key_works()
-    b, m = backend(), matcher()
+    b, m = KeylessBackend(config.settings()["region"]), matcher()
     with Run(con, "youtube_comments", force, max_failures=6) as run:
         vids = pick_videos(con, topic, 400, 6 if topic else 4)
         if not vids:
@@ -453,6 +253,8 @@ def collect_transcripts(con, force=False, topic=None):
     from youtube_transcript_api import _errors as err
     cfg = config.settings()["youtube"]
     with Run(con, "youtube_transcripts", force) as run:
+        if youtube_api.active():
+            raise Skip("off while an API key is set: YouTube's rules allow only the official API, which does not give other people's captions")
         vids = [v for v in pick_videos(con, topic, 400, 8 if topic else 4) if not con.execute("SELECT 1 FROM transcripts WHERE video_id=?", (v["id"],)).fetchone()]
         if not vids:
             raise Skip("no new videos to read")
@@ -486,8 +288,9 @@ def add_competitor(con, ref):
     """Mark a channel as a competitor. Accepts a channel id, URL or @handle."""
     if not re.search(r"UC[\w-]{22}|@[^/?\s]+", ref) and not re.fullmatch(r"[\w.\-]+", ref):
         raise SystemExit("Give a channel link, an @handle or a channel id (UC...).")
-    key_works()
-    b = backend()
+    if youtube_api.active():
+        return youtube_api.follow(ref)
+    b = KeylessBackend(config.settings()["region"])
     try:
         ext, title = b.find_channel(ref)
     except SourceError as e:
@@ -499,29 +302,3 @@ def add_competitor(con, ref):
                 (ext, title, f"https://www.youtube.com/channel/{ext}", t, t, b.name))
     con.commit()
     return ext, title
-
-
-def test_connection():
-    """Live check of the key: 1 search and 3 units. Prints no key."""
-    if not os.environ.get("YOUTUBE_API_KEY"):
-        raise SystemExit("No key yet. Put YOUTUBE_API_KEY=... in content-intelligence/.env (see INSTALLATION.md, step 3).")
-    b = ApiBackend(os.environ["YOUTUBE_API_KEY"], config.settings()["region"])
-    out, vids = [], []
-
-    def step(name, fn):
-        try:
-            out.append((name, True, fn()))
-        except SourceError as e:
-            out.append((name, False, str(e)))
-        return out[-1][1]
-
-    def search():
-        vids.extend(b.search("تمارين خشونة الركبة", 5, "ar"))
-        full = sum(v["views"] is not None and v["duration"] is not None and bool(v["published"]) for v in vids)
-        if not vids:
-            raise SourceError("the search returned nothing")
-        return f"{len(vids)} videos, {full} with date, duration and views"
-    if step("Key accepted", lambda: f"{len(b._get('videos', part='id', id='jNQXAC9IVRw')['items'])} test video read") and step("Arabic search", search):
-        step("Channel", lambda: f"\"{b._get('channels', part='snippet,statistics', id=vids[0]['channel_id'])['items'][0]['snippet']['title']}\" read")
-        step("Comments", lambda: f"{len(b.comments(max(vids, key=lambda v: v['comments'] or 0)['id'], 5))} comments read")
-    return out

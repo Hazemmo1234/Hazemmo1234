@@ -5,7 +5,7 @@ from datetime import timedelta
 import pytest
 
 from engine import config, db, http, report, scoring, signals, text, timeutil, trends
-from engine.collectors import base, news, reddit, science, search, youtube
+from engine.collectors import base, news, reddit, science, search, youtube, youtube_api
 
 
 @pytest.fixture
@@ -151,7 +151,7 @@ def test_evidence_grading(types, title, journal, want):
 
 
 def test_duration():
-    assert youtube.duration_seconds("PT1H2M3S") == 3723 and youtube.duration_seconds("PT45S") == 45 and youtube.duration_seconds("bad") is None
+    assert youtube_api.duration_seconds("PT1H2M3S") == 3723 and youtube_api.duration_seconds("PT45S") == 45 and youtube_api.duration_seconds("bad") is None
 
 
 # --- history, resume, isolation ----------------------------------------------
@@ -162,14 +162,14 @@ def vid(i, views, days, ch="UCx", title="تمارين وجع الركبة", dur=
 def test_metrics_history_is_kept(con, m, monkeypatch):
     for t, views in (("2026-12-01T00:00:00Z", 100), ("2026-12-08T00:00:00Z", 900)):
         monkeypatch.setattr(youtube, "utcnow", lambda t=t: t)
-        youtube.store_video(con, vid(1, views, 30), "youtube_api", m)
+        youtube.store_video(con, vid(1, views, 30), "youtube_keyless", m)
     assert [r[0] for r in con.execute("SELECT views FROM video_metrics ORDER BY collected_at")] == [100, 900]
     assert con.execute("SELECT COUNT(*) FROM videos").fetchone()[0] == 1
     assert con.execute("SELECT views, first_seen FROM v_video_latest").fetchone()[:] == (900, "2026-12-01T00:00:00Z")
 
 
 def test_exact_date_is_never_replaced_by_an_estimate(con, m):
-    youtube.store_video(con, {**vid(1, 5, 10), "published": "2026-12-01T09:00:00Z"}, "youtube_api", m)
+    youtube.store_video(con, {**vid(1, 5, 10), "published": "2026-12-01T09:00:00Z"}, "youtube_keyless", m)
     youtube.store_video(con, {**vid(1, 5, 10), "published": "2026-11-20", "precision": "approximate"}, "youtube_keyless", m)
     assert con.execute("SELECT published_at FROM videos").fetchone()[0] == "2026-12-01T09:00:00Z"
 
@@ -219,19 +219,19 @@ def test_backup_and_restore(con, tmp_path):
 # --- outliers ---------------------------------------------------------------
 def test_outlier_uses_channel_baseline_not_raw_views(con, m):
     for i in range(8):
-        youtube.store_video(con, vid(i, 1000, 40 + i), "youtube_api", m)
-        youtube.store_video(con, vid(100 + i, 900_000, 40 + i, "UCbig"), "youtube_api", m)
-    youtube.store_video(con, vid(50, 12_000, 45), "youtube_api", m)              # 12x a small channel
-    youtube.store_video(con, vid(150, 1_000_000, 45, "UCbig"), "youtube_api", m)  # ordinary for a big one
+        youtube.store_video(con, vid(i, 1000, 40 + i), "youtube_keyless", m)
+        youtube.store_video(con, vid(100 + i, 900_000, 40 + i, "UCbig"), "youtube_keyless", m)
+    youtube.store_video(con, vid(50, 12_000, 45), "youtube_keyless", m)              # 12x a small channel
+    youtube.store_video(con, vid(150, 1_000_000, 45, "UCbig"), "youtube_keyless", m)  # ordinary for a big one
     o = [v for v in signals.outliers(con, "knee_pain") if v["outlier"]]
     assert [v["external_id"] for v in o] == ["v0000000050"] and o[0]["ratio"] == 12
 
 
 def test_no_ratio_without_fair_baseline(con, m):
     for i in range(8):
-        youtube.store_video(con, vid(i, 1000, 5), "youtube_api", m)
-    youtube.store_video(con, vid(50, 5_000_000, 2500), "youtube_api", m)          # years older than its peers
-    youtube.store_video(con, {**vid(51, 5_000_000, 5), "published": None}, "youtube_api", m)
+        youtube.store_video(con, vid(i, 1000, 5), "youtube_keyless", m)
+    youtube.store_video(con, vid(50, 5_000_000, 2500), "youtube_keyless", m)          # years older than its peers
+    youtube.store_video(con, {**vid(51, 5_000_000, 5), "published": None}, "youtube_keyless", m)
     r = {v["external_id"]: v for v in signals.outliers(con, "knee_pain")}
     assert r["v0000000050"]["ratio"] is None and r["v0000000051"]["ratio"] is None and r["v0000000051"]["views_per_day"] is None
 

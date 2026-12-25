@@ -7,6 +7,7 @@ import json
 from math import log1p, log2, log10
 
 from . import config, db
+from .collectors import youtube_api
 from .signals import injury_stories, topic_signals
 from .timeutil import age_days, utcnow
 from .trends import LABELS, explain
@@ -86,7 +87,7 @@ def score_topic(s, fit, event=None):
               f"best outlier has {best['ratio']:.1f}x its channel's median ({best['views']:,} views, baseline {best['baseline_n']} videos); {len(v['outliers'])} outliers among {v['with_baseline']} comparable videos" if best
               else f"no outlier among {v['with_baseline']} videos with a fair channel baseline")
     else:
-        p.add(None, 10, f"only {v['with_baseline']} videos have a fair channel baseline")
+        p.add(None, 10, youtube_api.WHY_NOT if v.get("official") else f"only {v['with_baseline']} videos have a fair channel baseline")
     d = s["discussion"]
     if w["discussion"]:
         p.add(10 * min(1, log1p(d["weight"]) / log1p(80)), 10, f"{d['total']} discussions, {d['questions']} questions, {d['recent_30d']} from the last 30 days (older ones count less)")
@@ -97,7 +98,7 @@ def score_topic(s, fit, event=None):
     p = Part("content_gap")
     g, need = s["gap"], config.settings()["scoring"]["min_gap_sample"]
     if g["gap"] is None or g["sample"] < need or g["asks"] < 10:
-        p.add(None, 15, f"sample too small: {g['sample']} Arabic videos (need {need}), {g['asks']} audience questions and phrases (need 10)")
+        p.add(None, 15, youtube_api.WHY_NOT if v.get("official") else f"sample too small: {g['sample']} Arabic videos (need {need}), {g['asks']} audience questions and phrases (need 10)")
     else:
         depth = 1 if g["transcripts"] >= 5 else 0.7
         top = [a for a in g["aspects"] if a["asked"] >= 3 and a["covered_share"] < 0.35][:3]

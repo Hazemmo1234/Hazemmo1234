@@ -3,10 +3,6 @@
     "google-trends": {
       "command": "uvx",
       "args": ["--from", "trendspyg[mcp]==2.0.0", "trendspyg-mcp"]
-    },
-    "youtube-research": {
-      "command": "uvx",
-      "args": ["--from", "yt-mcp-server==0.1.2", "youtube-mcp-server"]
     }
   }
 }

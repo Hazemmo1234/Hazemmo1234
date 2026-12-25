@@ -26,11 +26,11 @@ youtube:
   comments_per_video: 60
   max_transcripts: 25
   max_details: 60
-  # Used only with YOUTUBE_API_KEY. Google's free limits are 100 searches and 10,000 other units a day.
+  # The rest is used only with YOUTUBE_API_KEY. Data read with it is deleted after 30 days; that limit is fixed in the code.
+  # Google's free limits are 100 searches and 10,000 other units a day.
   daily_searches: 90
   daily_units: 9000
   stats_refresh_hours: 72     # stored videos are re-read in batches of 50 (1 unit per batch)
-  api_retention_days: 30      # YouTube's policy: data read with a key only may not be kept longer. Do not raise it.
   pause_seconds: 1
 
 reddit:

@@ -8,7 +8,8 @@ from ..db import add_keyword, matcher
 from ..http import Blocked, RateLimited, SourceError
 from ..text import classify_intent, detect_language, normalize
 from ..timeutil import iso, parse, utcnow
-from .base import Run
+from . import youtube_api
+from .base import Run, Skip
 
 
 def _translate(e):
@@ -150,6 +151,9 @@ def collect_suggest(con, force=False, topic=None):
     runs = []
     for source, prop in (("google_suggest", "web"), ("youtube_suggest", "youtube")):
         with Run(con, source, force) as run:
+            if prop == "youtube" and youtube_api.active():
+                raise Skip("off while a YouTube API key is set: YouTube's rules do not allow undocumented services next to the API")
+
             def one(k):
                 params = {"client": "firefox", "hl": "en" if k["language"] == "en" else hl, "gl": geo.lower(), "q": k["text"], "ie": "utf-8", "oe": "utf-8"}
                 if prop == "youtube":

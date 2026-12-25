@@ -24,66 +24,77 @@ You can stop it with Ctrl+C and run it again. It continues where it stopped.
 
 ## 3. YouTube API key (free)
 
-Without a key, the engine reads YouTube's public pages through yt-dlp. The API is the route YouTube's terms prefer, and it adds exact dates, Shorts views and subscriber counts.
+Checked against Google's documentation on 25 Dec 2026.
 
-1. Open console.cloud.google.com and create a project. No billing account is needed.
-2. APIs & Services → Library → **YouTube Data API v3** → Enable.
-3. APIs & Services → Credentials → Create credentials → **API key**.
-4. Open the key → API restrictions → Restrict key → choose only **YouTube Data API v3** → Save. Leave application restrictions on None.
-5. In `content-intelligence`: `cp .env.example .env`, then open `.env` in a text editor and fill in `YOUTUBE_API_KEY` and `YOUTUBE_CHANNEL`.
-6. Test, then collect:
+**Decide first.** A key switches the YouTube part to official data only. YouTube then allows no outlier ratios, no scoring and no storage past 30 days, so those points show as missing. [DATA_SOURCES](DATA_SOURCES.md) explains why and how to apply for permission, which is free. To go back, empty `YOUTUBE_API_KEY` in `.env`: your older research was only hidden.
+
+1. Open console.cloud.google.com and create a project. Name it without "YouTube" or "YT", for example `Content Research`. No billing account is needed.
+2. APIs & Services → Library → **YouTube Data API v3** → **Enable**. Do this before the key, or the next step does not list it.
+3. APIs & Services → Credentials → **Create credentials** → **API key**.
+4. Under API restrictions choose only **YouTube Data API v3** (Google requires a restriction). Leave the service account box empty and application restrictions on None. **Create**, then copy the key.
+5. In `content-intelligence`:
 
 ```bash
-./ci youtube test     # one search and four other calls
-./ci youtube mine     # your own channel, public numbers
-./ci youtube quota    # what was used today
+./ci youtube key                 # paste the key; it stays invisible and goes into .env only
+./ci youtube test                # must print OK four times
+./ci youtube mine @yourhandle    # your own channel, public numbers
 ```
 
-Limits since 1 June 2026: 100 searches a day, and separately 10,000 units a day for everything else. The engine stops at 90 and 9,000. It asks for no Google login.
+Limits: 100 searches a day, and separately 10,000 units a day for everything else. The engine stops at 90 and 9,000. `./ci youtube quota` shows today's use. No Google login is requested. If the key is refused or the quota is used up, the engine stops and says so. It never switches to another route.
 
-If the key is refused, that run uses the old collector and labels its records "Fallback, no key". If the daily quota is used up, it waits for the next day.
+`./ci youtube disconnect --delete-data` deletes everything read through the API from this computer. It does not change anything on YouTube.
 
 ## 4. Your Instagram account (free, read-only)
 
-Uses Meta's Instagram API with Instagram Login. Your account must be Business or Creator, and public while you connect it. No Facebook Page, App Review or Business Verification is needed for your own account.
+Checked against Meta's documentation on 25 Dec 2026. **Do this after YouTube works.**
 
-**Create the app**
+Meta has two setups. Which one you get depends on the age of your Meta app, and the engine recognises both by the token:
 
-1. developers.facebook.com → log in → My Apps → **Create App**. If it asks for a use case, choose Other, then type **Business**.
-2. In the app dashboard, add the product **Instagram** → **API setup with Instagram login**.
-3. Add your account when it asks for one. If it asks for a role, add it as Instagram Tester, then accept in Instagram → Settings → Website permissions → Apps and websites → Tester invites.
-4. In **Set up Instagram business login**, set the redirect address to `https://localhost:8765/callback`.
-5. In the business login settings, copy the **Instagram app ID** and **Instagram app secret** into `.env`. They are different from the Meta app ID at the top of the page.
+| Your Meta app | Setup in the dashboard |
+|---|---|
+| New | **API setup with Unified login**. Meta no longer offers the older one to new apps |
+| Made before late October 2026, already with Instagram login | **API setup with Instagram login** |
 
-Meta moves these menus around. If a name differs, look for "API setup with Instagram login".
+Both have a **Generate token** button. It needs no redirect address and no app secret, so this guide uses it. Meta requires HTTPS redirect addresses and does not say that `localhost` is accepted; developers report that it is refused. The engine therefore does not rely on it.
 
-**Connect**
+**New app**
+
+1. Your Instagram account must be Business or Creator. You also need a business portfolio (business.facebook.com, free) that owns the account: Settings → Accounts → Instagram accounts → Add, then assign it to yourself.
+2. developers.facebook.com → My Apps → **Create App** → use case **Manage messaging & content on Instagram** → choose your portfolio.
+3. Use cases → Customize → **API setup with Unified login** → Create configuration → **Edit permissions**. Keep only `instagram_basic`. Remove publishing, comments and ads.
+
+**Stop here if it will not let you remove `instagram_manage_messages`.** Meta's page describes it as required in the default configuration. We could not check this without an account. The engine never reads messages, but the token would be able to. Decide before you continue.
+
+4. Generate access tokens → Add account (as Instagram Tester). Accept at instagram.com → Settings → Website permissions → Apps and websites → Tester invites.
+5. **Generate token**, copy it once, then:
 
 ```bash
-./ci instagram login             # or: login --comments
+./ci instagram token       # paste it; it stays invisible
 ./ci instagram test
 ./ci instagram collect
 ```
 
-`login` opens Instagram's own page. After you approve, the browser shows a page that cannot load. That is expected: copy its full address and paste it in the terminal, where it stays invisible.
+If it asks for the account id, copy the number next to your account in that dashboard into `INSTAGRAM_ACCOUNT_ID` in `.env`.
 
-| Permission | Asked | For |
-|---|---|---|
-| `instagram_business_basic` | Always | Account, posts, likes, comment counts |
-| `instagram_business_manage_insights` | Always | Reach, views, saves, shares, watch time |
-| `instagram_business_manage_comments` | Only with `--comments` | The text of comments. Meta has no read-only version: it also allows replying and deleting. This code only reads |
+**Older app:** API setup with Instagram login → Generate access tokens → add your account → Generate token, then the same three commands.
 
-Messages and publishing are never requested.
+**Permissions, one step at a time**
 
-**If Meta refuses the localhost address**, use an HTTPS address you own, in the dashboard and in `INSTAGRAM_REDIRECT_URI`. Or press **Generate token** in the dashboard and run `./ci instagram token`. That button decides the permissions itself, so untick messages and publishing if it offers them.
+| Step | New app | Older app | Command | Adds |
+|---|---|---|---|---|
+| 1 | `instagram_basic` | `instagram_business_basic` | `./ci instagram token` | Account, posts, likes, comment counts |
+| 2 | `instagram_manage_insights` | `instagram_business_manage_insights` | `./ci instagram token --insights` | Reach, views, saves, shares, comparisons |
+| Optional | `instagram_manage_comments` | `instagram_business_manage_comments` | `… --insights --comments` | Text of comments. Meta has no read-only version; this code only reads |
 
-The token is kept in `data/private/instagram_token.json`, readable by your user only. It lasts 60 days and the daily run renews it. If nothing runs for 60 days, log in again.
+Add the permission in the dashboard and generate a new token before each step. The engine does not call anything you did not ask for.
+
+The token is kept in `data/private/instagram_token.json`, readable by your user only. An older-app token lasts 60 days and the daily run renews it. A new-app token lasts as long as the dashboard says; the engine cannot renew it.
 
 `./ci instagram disconnect` deletes the token. Add `--delete-data` to delete the stored numbers too. To withdraw access at Instagram: Settings → Website permissions → Apps and websites.
 
 ## 5. Claude Code
 
-Open Claude Code at the **repository root**. It finds the skill in `.claude/skills/content-research/`. It also offers two optional MCP servers from `.mcp.json` (Google Trends, YouTube), which need [uv](https://docs.astral.sh/uv/). The skill works without them.
+Open Claude Code at the **repository root**. It finds the skill in `.claude/skills/content-research/`. It also offers an optional Google Trends MCP server from `.mcp.json`, which needs [uv](https://docs.astral.sh/uv/). The skill works without it.
 
 ## 6. Automatic runs
 
@@ -101,9 +112,9 @@ The computer must be awake. `WITH_CLAUDE=1 bash scripts/weekly.sh` also has Clau
 | `Not installed yet` | `bash scripts/install.sh` |
 | Reddit or GDELT failed | See `./ci health`. Try later. The rest of the run is unaffected |
 | `not enabled in its Google Cloud project` | Step 3.2, then wait a few minutes |
-| Instagram: `permission missing` | `./ci instagram login` again and approve both permissions |
-| Instagram: `token is expired or was revoked` | `./ci instagram login`. A password change also ends a token |
-| YouTube refuses requests | Wait a few hours, or add the free key |
+| Instagram: `permission missing` | Add the permission in the Meta dashboard, generate a new token, run `./ci instagram token` again |
+| Instagram: `token is expired or was revoked` | Generate a new token, then `./ci instagram token`. A password change also ends a token |
+| YouTube refuses requests (no key) | Wait a few hours |
 | `Another run is active` after a crash | `rmdir logs/run.lock` (it also expires after 4 hours) |
 
-Backup: `./ci backup`. The weekly script does it for you, into `data/backups/`. It never contains your own account data. For that: `./ci backup --private`.
+Backup: `./ci backup`. The weekly script does it for you, into `data/backups/`. It never contains your own account data or YouTube API data. For that: `./ci backup --private`.

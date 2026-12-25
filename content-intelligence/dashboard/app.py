@@ -11,6 +11,7 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from engine import accounts, config, db, instagram, report, scoring, signals, usage  # noqa: E402
+from engine.collectors import youtube_api  # noqa: E402
 from engine.text import normalize  # noqa: E402
 from engine.timeutil import CAIRO, cairo, cairo_date, parse  # noqa: E402
 from engine.trends import LABELS, explain  # noqa: E402
@@ -29,6 +30,8 @@ con = db.connect()
 stamp = tuple(con.execute("SELECT IFNULL(MAX(id),0) FROM collector_runs").fetchone()) + tuple(con.execute("SELECT IFNULL(MAX(id),0) FROM analysis_runs").fetchone()) + tuple(con.execute("SELECT IFNULL(MAX(id),0) FROM annotations").fetchone())
 topics = {r["id"]: r for r in con.execute("SELECT * FROM topics WHERE active=1 ORDER BY name")}
 run = scoring.latest_run(con)
+OFFICIAL = youtube_api.active()
+YT = "Source: [YouTube](https://www.youtube.com). Read with the YouTube Data API and shown as YouTube returned it on the date shown. Deleted here after 30 days."
 
 
 @st.cache_data(show_spinner="Reading the database")
@@ -76,7 +79,7 @@ def table(rows, cols, height=None):
     st.dataframe(df[list(cols)], hide_index=True, width="stretch", column_config=cols, **({"height": height} if height else {}))
 
 
-SRC = {"youtube_api": "Official API", "youtube_keyless": "Fallback, no key"}
+SRC = {"youtube_keyless": "Public pages, no key"}
 C, L, N = st.column_config.TextColumn, st.column_config.LinkColumn, st.column_config.NumberColumn
 link = lambda label="Source": L(label, display_text="open", width="small")  # noqa: E731
 
@@ -117,8 +120,13 @@ def own_account(platform, name):
     last = lambda m: snap[m][-1]["value"] if m in snap else None  # noqa: E731
     c[0].metric("Followers" if platform == "instagram" else "Subscribers", num(last("followers")))
     c[1].metric("Posts" if platform == "instagram" else "Videos", num(last("media_count")))
-    c[2].metric("Posts compared fairly", len(judged))
-    c[3].metric("Unusually strong", sum(r["verdict"] == "unusually strong" for r in judged))
+    api = platform == "youtube" and OFFICIAL
+    if api:
+        c[2].metric("Total views", num(last("views_total")))
+        st.caption(YT)
+    else:
+        c[2].metric("Posts compared fairly", len(judged))
+        c[3].metric("Unusually strong", sum(r["verdict"] == "unusually strong" for r in judged))
 
     left, right = st.columns(2)
     foll = pd.DataFrame([{"date": pd.Timestamp(r["taken_at"]), "n": r["value"]} for r in snap.get("followers", [])])
@@ -132,20 +140,22 @@ def own_account(platform, name):
         if len(days) > 1:
             line(days, "n", "Accounts reached per day")
 
-    st.subheader("Posts against your own history")
+    st.subheader("Your videos" if api else "Posts against your own history")
     p = config.settings()["performance"]
-    st.caption(f"Each post is compared with the median views of your own posts of the same format and similar age. {p['strong_ratio']:g}x or more is unusually strong. Posts younger than {p['mature_days']} days are not judged. "
+    st.caption("Your videos are not rated here, because YouTube does not allow new metrics from its API data without approval." if api else f"Each post is compared with the median views of your own posts of the same format and similar age. {p['strong_ratio']:g}x or more is unusually strong. Posts younger than {p['mature_days']} days are not judged. "
                "These comparisons are calculated by this tool" + (", not by Instagram. An empty cell means Instagram did not return the number." if platform == "instagram" else ", not by YouTube. An empty cell means YouTube did not return the number."))
     kinds = sorted({r["kind"] for r in rows})
     a, b = st.columns(2)
     kind = a.selectbox("Format", ["All", *kinds], key=platform + "k", format_func=lambda k: {"REELS": "Reels", "FEED": "Feed posts", "short": "Up to 3 minutes", "video": "Longer videos"}.get(k, k))
-    order = b.selectbox("Sort by", ["Strongest against your history", "Newest", "Views"], key=platform + "o")
+    order = b.selectbox("Sort by", ["Newest", "Views"] if api else ["Strongest against your history", "Newest", "Views"], key=platform + "o")
     show = [r for r in rows if (kind == "All" or r["kind"] == kind) and in_range(r["published_at"]) and hit(r["title"])]
     show.sort(key=lambda r: {"Newest": -(parse(r["published_at"]).timestamp() if r["published_at"] else 0), "Views": -(r["metrics"].get("views") or 0)}.get(order, -(r["ratio"] or 0)))
     pct = lambda v: None if v is None else v * 100  # noqa: E731
     out = [{"title": r["title"] or "(no caption returned)", "date": parse(r["published_at"]), "ratio": r["ratio"], "verdict": r["verdict"], "why": "; ".join(r["why"]), **{k: r["metrics"].get(k) for k in ("views", "reach", "likes", "comments", "shares", "saved")},
             "watch": r["metrics"]["ig_reels_avg_watch_time"] / 1000 if r["metrics"].get("ig_reels_avg_watch_time") is not None else None, "save_rate": pct(r["save_rate"]), "share_rate": pct(r["share_rate"]), "url": r["url"]} for r in show]
     cols = {"title": C("Post", width="large"), "date": st.column_config.DateColumn("Published"), "verdict": C("Result"), "ratio": N("vs your median", format="%.1fx"), "views": N("Views", format="localized"), "likes": N("Likes", format="localized"), "comments": N("Comments", format="localized")}
+    if api:
+        cols = {k: v for k, v in cols.items() if k not in ("verdict", "ratio")}
     if platform == "instagram":
         cols |= {"reach": N("Reach", format="localized"), "shares": N("Shares", format="localized"), "saved": N("Saves", format="localized"), "save_rate": N("Saves/reach", format="%.2f%%"), "share_rate": N("Shares/reach", format="%.2f%%"), "watch": N("Avg watch", format="%.1f s"), "why": C("What stood out", width="medium")}
     table(out, {**cols, "url": link("Post")}, 480) if out else empty("No stored posts match these filters.")
@@ -179,9 +189,9 @@ st.header(section)
 if section == "My Instagram Performance":
     s = instagram.status()
     if not s["connected"]:
-        st.info(f"Instagram: {s['state']}." + (" Run `./ci instagram login` in a terminal. INSTALLATION.md, step 4, has the full guide." if "not connected" in s["state"] or "expired" in s["state"] else " Run `./ci instagram collect`."))
+        st.info(f"Instagram: {s['state']}." + (" Run `./ci instagram token` in a terminal. INSTALLATION.md, step 4, has the full guide." if "not connected" in s["state"] or "expired" in s["state"] else " Run `./ci instagram collect`."))
     else:
-        st.markdown(f"**Connected**{' to @' + html.escape(s['username']) if s['username'] else ''}. " + (f"Access ends {cairo_date(s['expires_at'])} and is renewed automatically by the daily run." if s["expires_at"] else "The end date of the access is known after the first automatic renewal."))
+        st.markdown(f"**Connected**{' to @' + html.escape(s['username']) if s['username'] else ''}. " + ("The end date of the access is set in the Meta dashboard." if s["unified"] else f"Access ends {cairo_date(s['expires_at'])} and is renewed automatically by the daily run." if s["expires_at"] else "The end date of the access is known after the first automatic renewal."))
     own_account("instagram", "Instagram")
     if s["notes"]:
         st.subheader("Permissions and missing metrics")
@@ -190,7 +200,7 @@ if section == "My Instagram Performance":
 if section == "My YouTube Performance":
     import os
     if not os.environ.get("YOUTUBE_CHANNEL"):
-        st.info("Your channel is not set up. Put `YOUTUBE_CHANNEL=@yourhandle` in `.env`, then run `./ci youtube mine`.")
+        st.info("Your channel is not set up. Run `./ci youtube mine @yourhandle` in a terminal.")
     own_account("youtube", "YouTube")
     st.stop()
 if not run and section != "Source health":
@@ -259,6 +269,12 @@ elif section == "Rehabilitation questions":
         tids = r["tids"].split(",")
         if (allq or r["is_question"]) and (not eg or r["egypt_signal"]) and (not topic or topic in tids) and (not platform or r["platform"] in platform) and in_range(r["published_at"]) and hit(r["title"], r["excerpt"]):
             rows.append({"text": r["title"] or r["excerpt"], "topics": ", ".join(names.get(t, t) for t in tids), "intent": report.INTENT.get(r["intent"], r["intent"]), "platform": r["platform"], "date": parse(r["published_at"]), "likes": r["score"], "url": r["url"]})
+    if OFFICIAL and (not platform or "youtube" in platform):
+        yt = [{**r, "date": parse(r["published_at"]), "seen": parse(r["fetched_at"])} for r in youtube_api.comments(topic) if in_range(r["published_at"]) and hit(r["text"])]
+        st.subheader("Comments on YouTube")
+        st.caption(YT + " Grouped by the search that found the video. The filters above do not apply.")
+        table(yt[:500], {"text": C("Comment", width="large"), "video": C("Video"), "likes": N("Likes"), "date": st.column_config.DateColumn("Published"), "seen": st.column_config.DateColumn("Read on"), "url": link("On YouTube")}, 420) if yt else empty("No comments stored. Run `./ci collect youtube comments`.")
+        st.subheader("Other sources")
     st.caption(f"{len(rows)} items. YouTube comment dates are approximate without an API key. Reddit's public feeds carry no vote counts.")
     table(rows, {"text": C("What people say", width="large"), "topics": C("Topic"), "intent": C("Intent"), "platform": C("Platform"), "date": st.column_config.DateColumn("Published"), "likes": N("Likes"), "url": link()}, 620) if rows else empty()
 
@@ -272,6 +288,22 @@ elif section == "Sports injury news":
         with st.expander(f"{s['outlets']} outlets · {s['title']}"):
             st.write(f"{s['articles']} headlines, {cairo_date(s['first'])} to {cairo_date(s['last'])}. Body parts named: {', '.join(f'{k} ({v})' for k, v in s['body_parts'].items()) or 'none'}. Recurrence mentioned in {s['recurrence_mentions']}.")
             st.markdown("\n".join(f"- {cairo_date(i['published_at'])}, {report.esc(i['outlet'])}: {report.link(i['title'], i['url'])}" for i in s["items"][:15]))
+
+elif section == "Competitor Intelligence" and OFFICIAL:
+    st.caption("Public data about other YouTube channels. Your own account is never included here. Instagram competitors are not available through your own account's connection.")
+    c1, c2 = st.columns(2)
+    lang = c1.selectbox("Title language", ["Arabic", "English", "All"])
+    comp = c2.toggle("Followed channels only")
+    st.caption(YT)
+    mine = accounts.own_youtube_id()
+    rows = [{**v, "date": parse(v["published_at"]), "seen": parse(v["fetched_at"])} for v in youtube_api.videos(topic) if v["channel_id"] != mine and in_range(v["published_at"]) and hit(v["title"], v["channel"])
+            and (lang == "All" or (v["language"] in ("ar", "arz")) == (lang == "Arabic")) and (not comp or v["followed"])]
+    table(rows[:400], {"title": C("Video", width="large"), "channel": C("Channel"), "views": N("Views", format="localized"), "likes": N("Likes", format="localized"), "comments": N("Comments", format="localized"), "date": st.column_config.DateColumn("Published"), "url": link("On YouTube"), "seen": st.column_config.DateColumn("Read on"), "found_by": C("Found by searching")}, 520) if rows else empty("No videos stored for these filters. Run `./ci collect youtube`.")
+    with st.expander("Why there is no outlier ratio"):
+        st.write(youtube_api.WHY_NOT + " The opportunity scores in this dashboard are this tool's own. They use no YouTube API data.")
+    st.subheader("Channels")
+    ch = [{**c, "followed": "yes" if c["followed"] else "", "seen": parse(c["fetched_at"])} for c in youtube_api.channels() if c["id"] != mine and hit(c["title"]) and (not comp or c["followed"])]
+    table(ch[:200], {"title": C("Channel", width="large"), "followed": C("Followed"), "subscribers": N("Subscribers", format="localized"), "videos": N("Videos", format="localized"), "views": N("Total views", format="localized"), "seen": st.column_config.DateColumn("Read on"), "url": link("On YouTube")}, 360) if ch else empty("No channels stored yet.")
 
 elif section == "Competitor Intelligence":
     st.caption("Public data about other YouTube channels. Your own account is never included here. Instagram competitors are not available: the connected Instagram login only covers your own account.")

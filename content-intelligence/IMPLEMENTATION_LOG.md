@@ -1,5 +1,20 @@
 # Implementation log
 
+## Policy review before the first real connection, 25 Dec 2026
+
+`research.db` was copied first (`data/backups/research_before_policy_review_20261225.db`). Its structure did not change.
+
+| Found | Done |
+|---|---|
+| Outlier ratios, medians and scores used YouTube API data, which YouTube does not allow without approval | API data moved to its own file, outside the scoring. Raw values only |
+| The 30-day limit was applied only while collecting, and numbers were copied into reports and evidence | Applied whenever the files are opened. API data never enters reports, evidence or backups |
+| A refused key switched to reading public pages | Removed. With a key only the API is used |
+| Meta closed Instagram Login to new apps | Unified Login added; the token shows which one applies |
+| The guide assumed that Meta accepts a localhost redirect | Removed. A dashboard token needs no redirect |
+| Insights was always requested and comments were always tried | Basic only by default. Each extra needs its own flag |
+| `.env.bak`, `.env.local` and stray databases were not ignored by Git; crash output was not cleaned | Fixed and tested |
+| The optional YouTube MCP server read captions outside the API | Removed from `.mcp.json` |
+
 ## Official YouTube and Instagram connections, 25 Dec 2026
 
 The research engine was extended, not rebuilt. `research.db` was copied before its structure changed, and 10,543 stored videos kept their data and got a source label.

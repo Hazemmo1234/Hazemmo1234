@@ -16,7 +16,7 @@ SOURCES = [
     ("google_suggest", "Google autocomplete", "suggest", "https://www.google.com", 0, "Suggestions, not measured demand."),
     ("youtube_suggest", "YouTube autocomplete", "suggest", "https://www.youtube.com", 0, "Suggestions, not measured demand."),
     ("youtube_api", "YouTube Data API v3", "youtube", "https://developers.google.com/youtube/v3", 1, "Free key: 100 searches and 10,000 other units a day."),
-    ("youtube_keyless", "YouTube public pages (via yt-dlp)", "youtube", "https://www.youtube.com", 0, "Fallback, used without a working API key. Metadata only, never media."),
+    ("youtube_keyless", "YouTube public pages (via yt-dlp)", "youtube", "https://www.youtube.com", 0, "Used only while no API key is set. Metadata only, never media."),
     ("youtube_transcripts", "YouTube public captions", "youtube", "https://www.youtube.com", 0, "Stored locally for analysis only."),
     ("youtube_comments", "YouTube comments", "discussion", "https://www.youtube.com", 0, "Authors are not stored."),
     ("reddit", "Reddit public feeds", "discussion", "https://www.reddit.com", 0, "RSS has no vote or reply counts; they stay empty."),
@@ -78,6 +78,12 @@ def connect(path=None):
         "ON CONFLICT(id) DO UPDATE SET name=excluded.name,family=excluded.family,homepage=excluded.homepage,needs_key=excluded.needs_key,note=excluded.note",
         SOURCES)
     con.commit()
+    from .collectors import youtube_api
+    if youtube_api.active():
+        # YouTube's rules (III.E.6) do not let an API user work with data read from its pages. The stored rows stay in the file, but this
+        # connection reads around them: these temporary views hide the real ones. Remove the key and they are visible again.
+        con.execute("CREATE TEMP VIEW v_video_latest AS SELECT * FROM main.v_video_latest WHERE 0")
+        con.execute("CREATE TEMP VIEW v_discussion_latest AS SELECT * FROM main.v_discussion_latest WHERE platform!='youtube'")
     return con
 
 

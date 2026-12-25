@@ -4,13 +4,14 @@ from datetime import timedelta
 from urllib.parse import urlparse
 
 from . import config
+from .collectors import youtube_api
 from .scoring import NAMES, compare_runs, latest_run
 from .signals import injury_stories, outliers, trending_now
 from .timeutil import CAIRO, cairo, cairo_date, now, utcnow
 from .trends import LABELS, explain
 
 INTENT = {"problem": "pain or problem", "treatment": "treatment", "exercise": "exercise", "return": "return to sport", "myth": "myth or debate", "informational": "information"}
-LIMITS = ("Other people's Instagram, TikTok and Facebook content is not covered. Your own account numbers are kept apart and never enter this report. Outlier ratios are calculated by this tool, not by YouTube. Google Trends values are relative (0-100), never search volumes. "
+LIMITS = ("Other people's Instagram, TikTok and Facebook content is not covered. Your own account numbers are kept apart and never enter this report. Scores and outlier ratios are calculated by this tool. They do not come from YouTube. Google Trends values are relative (0-100), never search volumes. "
           "Autocomplete shows how people phrase a search, not how many do. Study design sets the evidence level; quality is not appraised automatically.")
 
 
@@ -33,6 +34,8 @@ def get(con, oid):
     d["scores"] = [dict(r) for r in con.execute("SELECT * FROM scores WHERE opportunity_id=?", (oid,))]
     d["evidence"] = [dict(r) for r in con.execute("SELECT * FROM evidence_references WHERE opportunity_id=?", (oid,))]
     a = con.execute("SELECT * FROM annotations WHERE opportunity_key=? ORDER BY id DESC LIMIT 1", (d["key"],)).fetchone()
+    if a and youtube_api.active() and "youtube.com" in a["body_json"]:
+        a = None        # written from public YouTube pages, so it is hidden (not deleted) while an API key is set
     d["annotation"] = {**json.loads(a["body_json"]), "_author": a["author"], "_at": a["created_at"]} if a else None
     return d
 
@@ -102,7 +105,8 @@ def dossier(con, oid, level=2):
     L.append(f"- News{' on the general topic' if ev else ''}: {ne['last_7d']} injury headlines in the last 7 days, {ne['prior_7d']} in the 7 before.")
     L.append("")
 
-    L += [f"{sub} 4. Competitor analysis", "", f"Sample: {vi['total']} relevant videos ({vi['arabic']} Arabic), {vi['with_baseline']} with a fair channel baseline.", ""]
+    L += [f"{sub} 4. Competitor analysis", "", "Official YouTube numbers are not used in scores or saved in reports, because YouTube allows neither. See them live: dashboard, Competitor Intelligence, or "
+          f"`./ci show videos --topic {d['topic_id']}`." if vi.get("official") else f"Sample: {vi['total']} relevant videos ({vi['arabic']} Arabic), {vi['with_baseline']} with a fair channel baseline.", ""]
     show = vi["outliers"][:5] or [x for x in vi["top"] if x["language"] in ("ar", "arz")][:4]
     if show:
         L += ["| Video | Channel | Views | vs channel median | Views/day | Published |", "|---|---|---|---|---|---|"]
@@ -186,7 +190,7 @@ def weekly(con, top=6, run_id=None):
     topics, events = [o for o in opp if o["kind"] == "topic"], [o for o in opp if o["kind"] == "event"]
     end = now().astimezone(CAIRO)
     L = [f"# Weekly content research, {(end - timedelta(days=7)).strftime('%d %b')} to {end.strftime('%d %b %Y')}", "",
-         f"Generated {cairo(utcnow())} Cairo time from {con.execute('SELECT COUNT(*) FROM discussions').fetchone()[0]:,} discussions, {con.execute('SELECT COUNT(*) FROM videos').fetchone()[0]:,} videos, "
+         f"Generated {cairo(utcnow())} Cairo time from {con.execute('SELECT COUNT(*) FROM v_discussion_latest').fetchone()[0]:,} discussions, {con.execute('SELECT COUNT(*) FROM v_video_latest').fetchone()[0]:,} videos, "
          f"{con.execute('SELECT COUNT(*) FROM news_articles').fetchone()[0]:,} headlines and {con.execute('SELECT COUNT(*) FROM papers').fetchone()[0]:,} papers in the local database.", ""]
     L += ["## Priorities", "", "| # | Topic | Score | Confidence | Trend |", "|---|---|---|---|---|"]
     pick = topics[:top]
@@ -208,9 +212,12 @@ def weekly(con, top=6, run_id=None):
         L.append(f"Compared with {cairo_date(cmp['previous'])}. Part of any rise in collected items comes from collecting longer.")
         ch = [r for r in cmp["rows"] if r["metric"] in ("score", "relative_demand", "injury_news_7d", "recent_index") and r["before"] and abs(r["now"] / r["before"] - 1) >= 0.2 and abs(r["now"] - r["before"]) >= {"score": 5, "relative_demand": 0.03, "injury_news_7d": 3, "recent_index": 8}[r["metric"]]]
         L += [""] + ([f"- {r['topic_id']}: {r['metric'].replace('_', ' ')} {r['before']:g} → {r['now']:g}" for r in sorted(ch, key=lambda r: -abs(r["now"] / r["before"] - 1))[:15]] or ["No topic moved by more than 20%."])
-    L += ["", "## Competitor outliers", "", "| Video | Channel | Views | vs channel median | Reliability | Published | Collected by |", "|---|---|---|---|---|---|---|"]
-    for v in fresh_outliers(con)[:10]:
-        L.append(f"| {link(v['title'], v['url'])} | {esc(v['channel'])} | {v['views']:,} | {v['ratio']}x (n={v['baseline_n']}) | {v['strength']} | {cairo_date(v['published_at'])} | {'official API' if v['metrics_source'] == 'youtube_api' else 'fallback, no key'} |")
+    if youtube_api.active():
+        L += ["", "## Competitor videos", "", "Not in this report: YouTube's official numbers may be kept for 30 days only and not turned into outlier ratios. See them live in the dashboard, Competitor Intelligence."]
+    fresh = fresh_outliers(con)[:10]
+    L += [] if not fresh else ["", "## Competitor outliers", "", "| Video | Channel | Views | vs channel median | Reliability | Published | Collected by |", "|---|---|---|---|---|---|---|"]
+    for v in fresh:
+        L.append(f"| {link(v['title'], v['url'])} | {esc(v['channel'])} | {v['views']:,} | {v['ratio']}x (n={v['baseline_n']}) | {v['strength']} | {cairo_date(v['published_at'])} | public pages, no key |")
     L += ["", "# Opportunities in detail", ""]
     for o in pick + ev:
         L += [dossier(con, o["id"]), "---", ""]
@@ -243,7 +250,7 @@ def annotate(con, oid, body, author):
     if len(body["angles"]) > 3:
         raise SystemExit("at most 3 angles")
     known = {e["url"] for e in d["evidence"]}
-    for t in ("papers", "discussions", "videos", "news_articles"):
+    for t in ("papers", "v_discussion_latest", "v_video_latest", "news_articles"):
         known |= {r[0] for r in con.execute(f"SELECT url FROM {t}")}
     import re
     for a in body["angles"]:

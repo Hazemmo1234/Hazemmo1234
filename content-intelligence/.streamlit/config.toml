@@ -10,3 +10,4 @@ gatherUsageStats = false
 magicEnabled = false
 [client]
 toolbarMode = "minimal"
+showErrorDetails = "type"

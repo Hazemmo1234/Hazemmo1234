@@ -26,8 +26,27 @@ def load_env():
             if line and not line.startswith("#") and "=" in line:
                 k, v = line.split("=", 1)
                 os.environ.setdefault(k.strip(), v.strip().strip("\"'"))
-    for k in ("YOUTUBE_API_KEY", "INSTAGRAM_APP_SECRET"):
-        safety.register(os.environ.get(k))
+    for k, v in os.environ.items():         # any key or secret, also one this tool does not use
+        if k.startswith(("YOUTUBE_", "INSTAGRAM_", "META_", "GOOGLE_", "FACEBOOK_")) and k.endswith(("_KEY", "_SECRET", "_TOKEN")):
+            safety.register(v)
+
+
+def save_env(key, value):
+    """Write one line of .env, keeping the rest. The file is readable by your user only."""
+    f = ROOT / ".env"
+    old = f if f.exists() else ROOT / ".env.example"
+    lines = old.read_text(encoding="utf-8").splitlines() if old.exists() else []
+    hit = [i for i, x in enumerate(lines) if x.split("=", 1)[0].strip() == key]
+    for i in hit or [len(lines)]:
+        lines[i:i + 1] = [f"{key}={value}"]
+    tmp = f.with_name(".env.tmp")
+    tmp.unlink(missing_ok=True)
+    with os.fdopen(os.open(tmp, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w", encoding="utf-8") as h:
+        h.write("\n".join(lines) + "\n")
+    os.replace(tmp, f)
+    os.environ[key] = value
+    if key.endswith(("_KEY", "_SECRET", "_TOKEN")):
+        safety.register(value)
 
 
 def _yaml(name):

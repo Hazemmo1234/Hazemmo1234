@@ -4,10 +4,12 @@ import json
 import logging
 import re
 import sys
+import traceback
 
 import yaml
 
 from . import accounts, config, db, http, instagram, pipeline, report, safety, scoring, signals, usage
+from .collectors import youtube_api
 from .text import detect_language, normalize
 from .timeutil import cairo, cairo_date, now
 
@@ -46,8 +48,21 @@ def show(con, a):
             "ORDER BY d.published_at DESC", (a.topic, a.topic, a.intent, a.intent, int(a.egypt)))]
         _json(rows, ["text", "topics", "intent", "language", "published_at", "score", "url"], n)
     elif what == "outliers":
+        if youtube_api.active():
+            raise SystemExit(youtube_api.WHY_NOT + "\nUse: ./ci show videos --topic ID")
         rows = signals.outliers(con, a.topic) if a.topic else report.fresh_outliers(con)
         _json([r for r in rows if r["outlier"]], ["title", "channel", "url", "views", "ratio", "strength", "spread", "baseline_median", "baseline_n", "views_per_day", "engagement_rate", "language", "published_at", "published_precision", "duration_s", "metrics_source"], n)
+    elif what in ("videos", "comments"):
+        if not youtube_api.active():
+            raise SystemExit("This shows official API data and needs a key: ./ci youtube key")
+        print(f"{youtube_api.SOURCE}. Values as YouTube returned them on the date shown; sorted, not scored.")
+        if what == "videos":
+            _json(youtube_api.videos(a.topic), ["title", "channel", "url", "views", "likes", "comments", "subscribers", "published_at", "duration_s", "found_by", "fetched_at"], n)
+        else:
+            _json(youtube_api.comments(a.topic), ["text", "likes", "published_at", "video", "url", "fetched_at"], n)
+    elif what == "channels" and youtube_api.active():
+        print(f"{youtube_api.SOURCE}. Values as YouTube returned them on the date shown.")
+        _json(youtube_api.channels(), ["title", "url", "followed", "subscribers", "views", "videos", "fetched_at"], n)
     elif what == "channels":
         rows = sorted(signals.channel_table(con), key=lambda c: (-c["is_competitor"], -(c["median_views_long"] or 0)))
         _json(rows, ["title", "url", "is_competitor", "subscribers", "videos", "median_views_long"], n)
@@ -131,25 +146,46 @@ def own(a):
     """Your own accounts. Uses the private database only."""
     if a.action == "disconnect" and a.delete_data:
         accounts.delete_data(a.cmd)
-        print(f"Your stored {a.cmd} account data was deleted from this computer. Nothing changed on {a.cmd.title()} itself.")
+        if a.cmd == "youtube":
+            youtube_api.delete_data()
+        print(f"Your stored {a.cmd} account data{' and everything read through the YouTube API' if a.cmd == 'youtube' else ''} was deleted from this computer. Nothing changed on {a.cmd.title()} itself.")
     if a.action in ("posts", "questions"):
         return _own(a.cmd, a)
     if a.cmd == "youtube":
-        from .collectors import youtube
-        if a.action == "test":
-            _checks(youtube.test_connection())
+        if a.action == "key":
+            import getpass
+            k = getpass.getpass("Paste the API key (it stays invisible), then press Enter: ").strip()
+            if not re.fullmatch(r"[\w-]{30,100}", k):
+                raise SystemExit("That does not look like a Google API key. Nothing was saved.")
+            config.save_env("YOUTUBE_API_KEY", k)
+            print("Saved in .env on this computer only. Next: ./ci youtube test")
+        elif a.action == "test":
+            _checks(youtube_api.test_connection())
             print("\n" + usage.youtube_report())
         elif a.action == "quota":
             print(usage.youtube_report())
         elif a.action == "mine":
+            if a.channel:
+                if not re.search(r"UC[\w-]{22}|@[^/?\s]+", a.channel):
+                    raise SystemExit("Give your @handle or your channel link.")
+                config.save_env("YOUTUBE_CHANNEL", a.channel)
             r = accounts.collect_youtube()
-            print("Your channel:", r + (". Put YOUTUBE_CHANNEL=@yourhandle in .env" if r == "not set up" else ""))
+            own = accounts.connect()
+            me = accounts.account(own, "youtube")
+            if r in ("ok", "partial") and me:
+                last = {x["metric"]: x["value"] for x in own.execute("SELECT * FROM account_snapshots WHERE account_id=? ORDER BY taken_at", (me["id"],))}
+                n = own.execute("SELECT COUNT(*) FROM media WHERE account_id=?", (me["id"],)).fetchone()[0]
+                print(f"{me['name']}: {int(last['followers']) if 'followers' in last else 'hidden'} subscribers, {n} videos read. {youtube_api.SOURCE if youtube_api.active() else 'Source: public page, no key'}.")
+            else:
+                print((accounts.freshness(own, "youtube")["last"] or {}).get("error") or "")
+            print("Your channel:", r + (". Run: ./ci youtube mine @yourhandle" if r == "not set up" else ""))
             sys.exit(r not in ("ok", "partial"))
         elif a.action == "disconnect":
             print("To stop using the key, remove YOUTUBE_API_KEY from .env. You can delete the key in Google Cloud > Credentials.")
         return None
     if a.action in ("login", "token"):
-        me = instagram.login(a.comments) if a.action == "login" else instagram.connect_with_token()
+        want = [f for f in (instagram.INSIGHTS, instagram.COMMENTS) if getattr(a, f)]
+        me = instagram.login(want) if a.action == "login" else instagram.connect_with_token(want)
         print(f"Connected to @{me.get('username')}. The token is stored on this computer only, readable by your user.\nNext: ./ci instagram test")
     elif a.action == "test":
         _checks(instagram.test_connection())
@@ -160,8 +196,8 @@ def own(a):
     elif a.action == "status":
         s = instagram.status()
         print(f"State: {s['state']}" + (f"\nAccount: @{s['username']}" if s["username"] else ""))
-        if s["state"] != "not connected" and not s.get("external"):
-            print("Token ends:", f"{cairo_date(s['expires_at'])}, in {s['days_left']:.0f} days. Renewed automatically by the daily run." if s["expires_at"] else "date unknown until the first automatic renewal, a day after connecting")
+        if s["state"] != "not connected":
+            print("Token ends:", "set in the Meta dashboard; this tool cannot see or renew it" if s["unified"] else f"{cairo_date(s['expires_at'])}, in {s['days_left']:.0f} days. Renewed automatically by the daily run." if s["expires_at"] else "date unknown until the first automatic renewal, a day after connecting")
         if s.get("fresh"):
             print(f"Data: {s['fresh']['state']}, last success {cairo(s['fresh']['last_success']) if s['fresh']['last_success'] else 'never'}")
             if (s["fresh"]["last"] or {}).get("error"):
@@ -192,7 +228,7 @@ def main():
     r = sp.add_parser("report", help="write the weekly report from the latest analysis")
     r.add_argument("--top", type=int, default=6)
     s = sp.add_parser("show", help="read the database (used by the Claude skill)")
-    s.add_argument("what", choices=["opportunities", "opportunity", "trends", "questions", "outliers", "channels", "news", "trending", "controversies", "papers", "transcripts", "topics"])
+    s.add_argument("what", choices=["opportunities", "opportunity", "trends", "questions", "outliers", "videos", "comments", "channels", "news", "trending", "controversies", "papers", "transcripts", "topics"])
     s.add_argument("id", nargs="?", type=int)
     s.add_argument("--limit", type=int, default=25)
     for o in ("topic", "intent", "kind", "category"):
@@ -214,10 +250,12 @@ def main():
     k = sp.add_parser("competitor", help="follow a YouTube channel (URL, @handle or id)")
     k.add_argument("channel")
     y = sp.add_parser("youtube", help="official YouTube API: connection test, quota, your own channel")
-    y.add_argument("action", choices=["test", "quota", "mine", "posts", "disconnect"])
+    y.add_argument("action", choices=["key", "test", "mine", "quota", "posts", "disconnect"])
+    y.add_argument("channel", nargs="?", help="with mine: your @handle, saved in .env")
     g = sp.add_parser("instagram", help="your own Instagram account, official read-only API")
     g.add_argument("action", choices=["token", "login", "test", "collect", "status", "posts", "questions", "disconnect"])
-    g.add_argument("--comments", action="store_true", help="with login: also ask for the optional comments permission")
+    g.add_argument("--insights", action="store_true", help="with token or login: also read reach, views, saves and shares")
+    g.add_argument("--comments", action="store_true", help="with token or login: also read the text of comments")
     g.add_argument("--force", action="store_true")
     for o in (y, g):
         o.add_argument("--limit", type=int, default=25)
@@ -243,6 +281,11 @@ def main():
     fh = logging.FileHandler(config.ROOT / "logs" / f"{now():%Y-%m}.log", encoding="utf-8")
     fh.setFormatter(safety.ScrubFormatter("%(asctime)s %(levelname)s %(message)s"))
     lg.addHandler(fh)
+    sys.excepthook = lambda t, e, tb: print(safety.scrub("".join(traceback.format_exception(t, e, tb))), file=sys.stderr)
+    if youtube_api.db_path().exists():      # opening the files applies YouTube's 30-day limit, whatever command runs
+        youtube_api.connect().close()
+    if accounts.db_path().exists():
+        accounts.connect().close()
 
     if a.cmd == "restore":
         print("Restored to", db.restore(a.src))

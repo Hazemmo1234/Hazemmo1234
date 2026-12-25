@@ -1,5 +1,11 @@
 .venv/
-.env
+.env*
+!.env.example
+*token*.json
+*.db
+*.db.gz
+*.db-*
+.streamlit/secrets.toml
 # Research data and reports stay on this computer. They hold public comments about people's health,
 # links to the commenters, and your content strategy. Do not commit them to a public repository.
 data/*

@@ -59,8 +59,19 @@ def connect():
         backup(con, p.with_name(f"accounts_before_v{VERSION}_{utcnow().replace(':', '')}.db"))
     con.executescript(SCHEMA)
     con.execute(f"PRAGMA user_version={max(old, VERSION)}")
+    purge_youtube(con)
     con.commit()
     return con
+
+
+def purge_youtube(con, days=30):
+    """YouTube's policy III.E.4.d: data read with a key alone (no Google login) is kept for 30 days at most. Checked every time the file is opened."""
+    old = days_ago(days) if days else "9999"
+    for t in ("media_snapshots", "account_snapshots"):
+        con.execute(f"DELETE FROM {t} WHERE source='youtube_api' AND taken_at<?", (old,))
+    gone = "SELECT m.id FROM media m JOIN accounts a ON a.id=m.account_id WHERE a.platform='youtube' AND m.last_seen<? AND NOT EXISTS(SELECT 1 FROM media_snapshots s WHERE s.media_id=m.id AND s.source!='youtube_api')"
+    con.execute(f"DELETE FROM media WHERE id IN ({gone})", (old,))
+    con.execute("UPDATE accounts SET name=NULL WHERE platform='youtube' AND updated_at<?", (old,))
 
 
 def backup(con, dest=None):
@@ -68,6 +79,8 @@ def backup(con, dest=None):
     os.close(os.open(dest, os.O_CREAT | os.O_WRONLY, 0o600))
     out = sqlite3.connect(dest)
     con.backup(out)
+    purge_youtube(out, 0)       # YouTube's numbers can be read again, and a backup must not keep them past 30 days
+    out.commit()
     out.close()
     return dest
 
@@ -171,13 +184,12 @@ def own_youtube_id():
 
 
 def collect_youtube():
-    from .collectors import youtube
+    from .collectors import youtube, youtube_api
     ref = os.environ.get("YOUTUBE_CHANNEL")
     if not ref:
         return "not set up"
     con = connect()
-    youtube.key_works()
-    b = youtube.backend()
+    b = youtube_api.backend() if youtube_api.active() else youtube.KeylessBackend(config.settings()["region"])
     with OwnRun(con, "youtube") as run:
         ext, title = b.find_channel(ref)
         info, vids = b.channel(ext, 200)
@@ -189,12 +201,6 @@ def collect_youtube():
             save_media_metrics(con, mid, {k: v.get(k) for k in ("views", "likes", "comments")}, b.name)
             run.detail["videos"] += 1
         run.detail["channel"] += 1
-        # YouTube's policy: numbers read with a key alone (no OAuth) may be kept for 30 days at most.
-        old = days_ago(30)
-        con.execute("DELETE FROM media_snapshots WHERE source='youtube_api' AND taken_at<?", (old,))
-        con.execute("DELETE FROM account_snapshots WHERE source='youtube_api' AND taken_at<?", (old,))
-        con.execute("DELETE FROM media_snapshots WHERE media_id IN (SELECT id FROM media WHERE account_id=? AND last_seen<?)", (aid, old))
-        con.execute("DELETE FROM media WHERE account_id=? AND last_seen<?", (aid, old))
     con.close()
     return run.status
 
@@ -232,10 +238,14 @@ def posts(con, platform):
         reach = v.get("reach")
         rate = lambda k: v[k] / reach if reach and v.get(k) is not None else None  # noqa: E731,B023
         out.append({**dict(m), "metrics": v, "age": age_days(m["published_at"]), "save_rate": rate("saved"), "share_rate": rate("shares"), "comment_rate": rate("comments")})
+    from .collectors import youtube_api
+    api = platform == "youtube" and (youtube_api.active() or con.execute("SELECT 1 FROM media_snapshots WHERE source='youtube_api' LIMIT 1").fetchone())
     for p in out:
         views, age = p["metrics"].get("views"), p["age"]
         p.update(ratio=None, baseline=None, baseline_n=0, verdict=None, why=[])
-        if views is None:
+        if api:
+            p["verdict"] = "not calculated (YouTube's API rules)"
+        elif views is None:
             p["verdict"] = "no view count returned"
         elif age is None:
             p["verdict"] = "publication date unknown"

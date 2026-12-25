@@ -32,10 +32,12 @@ The engine collects and scores. Claude reads the result and writes the angles an
 |---|---|---|
 | Search demand | 20 | Google Trends in Egypt, relative to «وجع الظهر», plus autocomplete phrases |
 | Trend momentum | 20 | Settled weeks against the weeks before and the same weeks last year, plus injury news |
-| Engagement | 20 | Videos against their own channel's median, plus discussions weighted by age |
+| Engagement | 20 | Videos against their own channel's median (only without a YouTube key), plus discussions weighted by age |
 | Content gap | 15 | What people ask against what sampled Arabic videos cover |
 | Audience relevance | 15 | Fit with your field, Egyptian signals |
 | Science or story | 10 | Papers about the topic, current injury stories |
+
+With a YouTube API key, YouTube's rules keep its data out of the score: see [DATA_SOURCES](DATA_SOURCES.md).
 
 Missing data earns nothing and is shown as missing. Confidence (HIGH, MEDIUM, LOW) is separate from the score.
 A high score with LOW confidence means "promising, check it first".
