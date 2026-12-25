@@ -1,7 +1,7 @@
 ---
 name: content-research
 description: Evidence-based content research for Hazem's Egyptian fitness and rehab account. Use for "what should I post", content ideas, trends in Egypt, audience questions, competitor or YouTube outliers, injury news, fitness myths, or a weekly research report. Reads the local research database; never invents data.
-argument-hint: discover | egypt | rehab | youtube | competitors | controversies | weekly | investigate <topic>
+argument-hint: discover | egypt | rehab | youtube | competitors | controversies | mine | weekly | investigate <topic>
 allowed-tools: Bash(*/content-intelligence/ci *) Bash(./ci *) Read Write
 ---
 
@@ -35,6 +35,7 @@ Set `CI="$(git rev-parse --show-toplevel)/content-intelligence/ci"`. If it says 
 | `youtube` | `show outliers --limit 25`, then `show transcripts --topic ID` where useful | Genuine outliers and what their hook, angle and structure have in common |
 | `competitors` | `show channels --limit 30`, `show outliers --limit 25` | Channel baselines, what works for them, what they leave open. Follow one: `competitor @handle` |
 | `controversies` | `show controversies --limit 40`, `show papers --topic ID` | Each claim, both positions, evidence quality on each side |
+| `mine` | `instagram status`, `instagram posts --limit 40`, `instagram questions`, `youtube posts` | What did unusually well against his own history, what those posts share, what followers keep asking. First-party data: never call it competitor or market evidence. An association is not a cause. If not connected, say so |
 | `weekly` | `weekly` (or `weekly --no-collect` if today's data exists), then **write the editorial layer** below for each opportunity in the report, then `report` again | The finished report file and a short summary |
 | `investigate X` | `investigate "X"`; new subjects also need `--id`, `--keyword` (several: Egyptian, Arabic and English) and `--science "PubMed query"` | The dossier, completed with the editorial layer |
 

@@ -10,7 +10,7 @@ from .timeutil import CAIRO, cairo, cairo_date, now, utcnow
 from .trends import LABELS, explain
 
 INTENT = {"problem": "pain or problem", "treatment": "treatment", "exercise": "exercise", "return": "return to sport", "myth": "myth or debate", "informational": "information"}
-LIMITS = ("Instagram, TikTok and Facebook are not covered: they have no free, permitted research access. Google Trends values are relative (0-100), never search volumes. "
+LIMITS = ("Other people's Instagram, TikTok and Facebook content is not covered. Your own account numbers are kept apart and never enter this report. Outlier ratios are calculated by this tool, not by YouTube. Google Trends values are relative (0-100), never search volumes. "
           "Autocomplete shows how people phrase a search, not how many do. Study design sets the evidence level; quality is not appraised automatically.")
 
 
@@ -208,9 +208,9 @@ def weekly(con, top=6, run_id=None):
         L.append(f"Compared with {cairo_date(cmp['previous'])}. Part of any rise in collected items comes from collecting longer.")
         ch = [r for r in cmp["rows"] if r["metric"] in ("score", "relative_demand", "injury_news_7d", "recent_index") and r["before"] and abs(r["now"] / r["before"] - 1) >= 0.2 and abs(r["now"] - r["before"]) >= {"score": 5, "relative_demand": 0.03, "injury_news_7d": 3, "recent_index": 8}[r["metric"]]]
         L += [""] + ([f"- {r['topic_id']}: {r['metric'].replace('_', ' ')} {r['before']:g} → {r['now']:g}" for r in sorted(ch, key=lambda r: -abs(r["now"] / r["before"] - 1))[:15]] or ["No topic moved by more than 20%."])
-    L += ["", "## Competitor outliers", "", "| Video | Channel | Views | vs channel median | Published |", "|---|---|---|---|---|"]
+    L += ["", "## Competitor outliers", "", "| Video | Channel | Views | vs channel median | Reliability | Published | Collected by |", "|---|---|---|---|---|---|---|"]
     for v in fresh_outliers(con)[:10]:
-        L.append(f"| {link(v['title'], v['url'])} | {esc(v['channel'])} | {v['views']:,} | {v['ratio']}x (n={v['baseline_n']}) | {cairo_date(v['published_at'])} |")
+        L.append(f"| {link(v['title'], v['url'])} | {esc(v['channel'])} | {v['views']:,} | {v['ratio']}x (n={v['baseline_n']}) | {v['strength']} | {cairo_date(v['published_at'])} | {'official API' if v['metrics_source'] == 'youtube_api' else 'fallback, no key'} |")
     L += ["", "# Opportunities in detail", ""]
     for o in pick + ev:
         L += [dossier(con, o["id"]), "---", ""]

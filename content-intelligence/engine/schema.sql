@@ -55,7 +55,7 @@ CREATE TABLE IF NOT EXISTS discussions(
   id INTEGER PRIMARY KEY, source_id TEXT NOT NULL REFERENCES sources(id), platform TEXT NOT NULL, external_id TEXT NOT NULL,
   url TEXT NOT NULL, context_url TEXT, community TEXT, title TEXT, excerpt TEXT, language TEXT, intent TEXT,
   is_question INTEGER NOT NULL DEFAULT 0, egypt_signal INTEGER NOT NULL DEFAULT 0,
-  published_at TEXT, published_precision TEXT NOT NULL DEFAULT 'exact', collected_at TEXT NOT NULL, last_seen TEXT NOT NULL,
+  published_at TEXT, published_precision TEXT NOT NULL DEFAULT 'exact', collected_at TEXT NOT NULL, last_seen TEXT NOT NULL, via TEXT,
   UNIQUE(platform, external_id));
 CREATE TABLE IF NOT EXISTS discussion_metrics(
   discussion_id INTEGER NOT NULL REFERENCES discussions(id), collected_at TEXT NOT NULL, score INTEGER, replies INTEGER,
@@ -63,13 +63,13 @@ CREATE TABLE IF NOT EXISTS discussion_metrics(
 
 CREATE TABLE IF NOT EXISTS channels(
   id INTEGER PRIMARY KEY, external_id TEXT NOT NULL UNIQUE, title TEXT, url TEXT NOT NULL, country TEXT, subscribers INTEGER,
-  is_competitor INTEGER NOT NULL DEFAULT 0, first_seen TEXT NOT NULL, collected_at TEXT NOT NULL);
+  is_competitor INTEGER NOT NULL DEFAULT 0, first_seen TEXT NOT NULL, collected_at TEXT NOT NULL, source_id TEXT);
 CREATE TABLE IF NOT EXISTS videos(
   id INTEGER PRIMARY KEY, external_id TEXT NOT NULL UNIQUE, channel_id INTEGER REFERENCES channels(id), source_id TEXT NOT NULL REFERENCES sources(id),
   url TEXT NOT NULL, title TEXT, description TEXT, language TEXT, published_at TEXT, published_precision TEXT NOT NULL DEFAULT 'unknown',
-  duration_s INTEGER, first_seen TEXT NOT NULL, collected_at TEXT NOT NULL);
+  duration_s INTEGER, first_seen TEXT NOT NULL, collected_at TEXT NOT NULL, last_source_id TEXT, api_checked_at TEXT);
 CREATE TABLE IF NOT EXISTS video_metrics(
-  video_id INTEGER NOT NULL REFERENCES videos(id), collected_at TEXT NOT NULL, views INTEGER, likes INTEGER, comments INTEGER,
+  video_id INTEGER NOT NULL REFERENCES videos(id), collected_at TEXT NOT NULL, views INTEGER, likes INTEGER, comments INTEGER, source_id TEXT,
   PRIMARY KEY(video_id, collected_at));
 CREATE TABLE IF NOT EXISTS transcripts(
   video_id INTEGER PRIMARY KEY REFERENCES videos(id), language TEXT, is_generated INTEGER, text TEXT, collected_at TEXT NOT NULL);
@@ -112,7 +112,7 @@ CREATE TABLE IF NOT EXISTS annotations(
   body_json TEXT NOT NULL, author TEXT NOT NULL, created_at TEXT NOT NULL);
 
 CREATE VIEW IF NOT EXISTS v_video_latest AS
-  SELECT v.*, m.views, m.likes, m.comments, m.collected_at AS metrics_at, c.title AS channel, c.url AS channel_url,
+  SELECT v.*, m.views, m.likes, m.comments, m.collected_at AS metrics_at, m.source_id AS metrics_source, c.title AS channel, c.url AS channel_url,
          c.external_id AS channel_ext, c.subscribers, c.is_competitor
   FROM videos v LEFT JOIN channels c ON c.id=v.channel_id
   LEFT JOIN video_metrics m ON m.video_id=v.id AND m.collected_at=(SELECT MAX(collected_at) FROM video_metrics WHERE video_id=v.id);

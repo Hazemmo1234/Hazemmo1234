@@ -18,13 +18,14 @@ def render(section):
     return at
 
 
-def test_nine_sections():
-    assert len(SECTIONS) == 9
+def test_sections():
+    assert len(SECTIONS) == 11 and {"My YouTube Performance", "My Instagram Performance", "Competitor Intelligence"} <= set(SECTIONS)
 
 
 @pytest.mark.parametrize("section", SECTIONS)
 def test_empty_database(section, tmp_path, monkeypatch):
     monkeypatch.setattr(config, "DB_PATH", tmp_path / "e.db")
+    monkeypatch.setattr(config, "PRIVATE", tmp_path / "private")
     c = db.connect()
     db.sync_topics(c)
     scoring.analyze(c)

@@ -17,6 +17,8 @@ It stores them in SQLite, scores each topic out of 100 and explains every point.
 | Research one subject | `./ci investigate "وجع الكوع"` |
 | Follow a competitor | `./ci competitor @handle` |
 | See which sources worked | `./ci health` |
+| See my own Instagram or YouTube results | `./ci dashboard`, or `./ci instagram posts` and `./ci youtube posts` |
+| Check the connections | `./ci youtube test`, `./ci youtube quota`, `./ci instagram status` |
 
 In Claude Code, opened at the repository root:
 

@@ -2,6 +2,7 @@
 import gzip
 import shutil
 import sqlite3
+import sys
 from pathlib import Path
 
 from . import config
@@ -14,8 +15,8 @@ SOURCES = [
     ("google_trending_now", "Google Trending Now, Egypt", "search", "https://trends.google.com/trending?geo=EG", 0, "Google's own rounded minimum volumes."),
     ("google_suggest", "Google autocomplete", "suggest", "https://www.google.com", 0, "Suggestions, not measured demand."),
     ("youtube_suggest", "YouTube autocomplete", "suggest", "https://www.youtube.com", 0, "Suggestions, not measured demand."),
-    ("youtube_api", "YouTube Data API v3", "youtube", "https://developers.google.com/youtube/v3", 1, "Free key, 10,000 units a day."),
-    ("youtube_keyless", "YouTube public pages (via yt-dlp)", "youtube", "https://www.youtube.com", 0, "Used only without an API key. Metadata only, never media."),
+    ("youtube_api", "YouTube Data API v3", "youtube", "https://developers.google.com/youtube/v3", 1, "Free key: 100 searches and 10,000 other units a day."),
+    ("youtube_keyless", "YouTube public pages (via yt-dlp)", "youtube", "https://www.youtube.com", 0, "Fallback, used without a working API key. Metadata only, never media."),
     ("youtube_transcripts", "YouTube public captions", "youtube", "https://www.youtube.com", 0, "Stored locally for analysis only."),
     ("youtube_comments", "YouTube comments", "discussion", "https://www.youtube.com", 0, "Authors are not stored."),
     ("reddit", "Reddit public feeds", "discussion", "https://www.reddit.com", 0, "RSS has no vote or reply counts; they stay empty."),
@@ -27,12 +28,47 @@ SOURCES = [
 ]
 
 
+VERSION = 2
+
+
+def _migrate(con, path):
+    """Version 2 labels every YouTube record with the collector that produced it. A full copy is saved first."""
+    dest = path.parent / "backups" / f"{path.stem}_before_v{VERSION}_{utcnow().replace(':', '')}.db"
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    out = sqlite3.connect(dest)
+    con.backup(out)
+    ok = out.execute("PRAGMA integrity_check").fetchone()[0]
+    out.close()
+    if ok != "ok":
+        raise SystemExit(f"The safety copy {dest} is damaged. Nothing was changed.")
+    with con:
+        con.execute("BEGIN IMMEDIATE")
+        for table, col in (("video_metrics", "source_id"), ("videos", "last_source_id"), ("videos", "api_checked_at"), ("channels", "source_id"), ("discussions", "via")):
+            if col not in {r[1] for r in con.execute(f"PRAGMA table_info({table})")}:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} TEXT")
+        # Safe to label the past only if one collector ever produced YouTube data. Otherwise the label stays empty.
+        used = [r[0] for r in con.execute("SELECT DISTINCT source_id FROM videos")]
+        if len(used) == 1:
+            con.execute("UPDATE video_metrics SET source_id=?", used)
+            con.execute("UPDATE videos SET last_source_id=?", used)
+            con.execute("UPDATE channels SET source_id=?", used)
+            con.execute("UPDATE discussions SET via=? WHERE source_id='youtube_comments'", used)
+        for v in ("v_video_latest", "v_discussion_latest"):     # recreated by schema.sql with the new columns
+            con.execute(f"DROP VIEW IF EXISTS {v}")
+    print(f"Database upgraded to version {VERSION}. Copy of the old one: {dest}", file=sys.stderr)
+
+
 def connect(path=None):
     path = Path(path or config.DB_PATH)
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path, timeout=30)
     con.row_factory = sqlite3.Row
+    old = con.execute("PRAGMA user_version").fetchone()[0]
+    if old < VERSION and con.execute("SELECT 1 FROM sqlite_master WHERE name='videos'").fetchone():
+        _migrate(con, path)
     con.executescript((Path(__file__).parent / "schema.sql").read_text(encoding="utf-8"))
+    if old < VERSION:
+        con.execute(f"PRAGMA user_version={VERSION}")
     have = {r[1] for r in con.execute("PRAGMA table_info(keywords)")}
     for col in ("probe", "proxy"):          # databases created before these columns existed
         if col not in have:

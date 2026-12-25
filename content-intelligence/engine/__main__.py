@@ -7,9 +7,9 @@ import sys
 
 import yaml
 
-from . import config, db, pipeline, report, scoring, signals
+from . import accounts, config, db, http, instagram, pipeline, report, safety, scoring, signals, usage
 from .text import detect_language, normalize
-from .timeutil import cairo_date, now
+from .timeutil import cairo, cairo_date, now
 
 
 def _json(rows, keys, limit):
@@ -47,7 +47,7 @@ def show(con, a):
         _json(rows, ["text", "topics", "intent", "language", "published_at", "score", "url"], n)
     elif what == "outliers":
         rows = signals.outliers(con, a.topic) if a.topic else report.fresh_outliers(con)
-        _json([r for r in rows if r["outlier"]], ["title", "channel", "url", "views", "ratio", "baseline_median", "baseline_n", "views_per_day", "engagement_rate", "language", "published_at", "published_precision", "duration_s"], n)
+        _json([r for r in rows if r["outlier"]], ["title", "channel", "url", "views", "ratio", "strength", "spread", "baseline_median", "baseline_n", "views_per_day", "engagement_rate", "language", "published_at", "published_precision", "duration_s", "metrics_source"], n)
     elif what == "channels":
         rows = sorted(signals.channel_table(con), key=lambda c: (-c["is_competitor"], -(c["median_views_long"] or 0)))
         _json(rows, ["title", "url", "is_competitor", "subscribers", "videos", "median_views_long"], n)
@@ -110,6 +110,69 @@ def investigate(con, a):
     print(report.dossier(con, oid))
 
 
+def _checks(rows):
+    for name, ok, text in rows:
+        print(f"{'OK  ' if ok else 'FAIL'}  {name}: {text}")
+    if not all(ok or "optional" in name for name, ok, _ in rows):
+        sys.exit(1)
+
+
+def _own(platform, a):
+    con = accounts.connect()
+    if a.action == "posts":
+        rows = accounts.posts(con, platform)
+        rows.sort(key=lambda r: -(r["ratio"] or 0))
+        _json(rows, ["title", "url", "kind", "published_at", "metrics", "ratio", "baseline", "baseline_n", "verdict", "why"], a.limit)
+    else:
+        print(json.dumps(accounts.questions(con, platform), ensure_ascii=False, indent=1))
+
+
+def own(a):
+    """Your own accounts. Uses the private database only."""
+    if a.action == "disconnect" and a.delete_data:
+        accounts.delete_data(a.cmd)
+        print(f"Your stored {a.cmd} account data was deleted from this computer. Nothing changed on {a.cmd.title()} itself.")
+    if a.action in ("posts", "questions"):
+        return _own(a.cmd, a)
+    if a.cmd == "youtube":
+        from .collectors import youtube
+        if a.action == "test":
+            _checks(youtube.test_connection())
+            print("\n" + usage.youtube_report())
+        elif a.action == "quota":
+            print(usage.youtube_report())
+        elif a.action == "mine":
+            r = accounts.collect_youtube()
+            print("Your channel:", r + (". Put YOUTUBE_CHANNEL=@yourhandle in .env" if r == "not set up" else ""))
+            sys.exit(r not in ("ok", "partial"))
+        elif a.action == "disconnect":
+            print("To stop using the key, remove YOUTUBE_API_KEY from .env. You can delete the key in Google Cloud > Credentials.")
+        return None
+    if a.action in ("login", "token"):
+        me = instagram.login(a.comments) if a.action == "login" else instagram.connect_with_token()
+        print(f"Connected to @{me.get('username')}. The token is stored on this computer only, readable by your user.\nNext: ./ci instagram test")
+    elif a.action == "test":
+        _checks(instagram.test_connection())
+    elif a.action == "collect":
+        r = instagram.collect(a.force)
+        print("Your Instagram:", r)
+        sys.exit(r not in ("ok", "partial"))
+    elif a.action == "status":
+        s = instagram.status()
+        print(f"State: {s['state']}" + (f"\nAccount: @{s['username']}" if s["username"] else ""))
+        if s["state"] != "not connected" and not s.get("external"):
+            print("Token ends:", f"{cairo_date(s['expires_at'])}, in {s['days_left']:.0f} days. Renewed automatically by the daily run." if s["expires_at"] else "date unknown until the first automatic renewal, a day after connecting")
+        if s.get("fresh"):
+            print(f"Data: {s['fresh']['state']}, last success {cairo(s['fresh']['last_success']) if s['fresh']['last_success'] else 'never'}")
+            if (s["fresh"]["last"] or {}).get("error"):
+                print("Last problem:", s["fresh"]["last"]["error"])
+        for n in s["notes"]:
+            print(f"- {n['item']}: {n['status']}" + (f". {n['message']}" if n["message"] else ""))
+    elif a.action == "disconnect":
+        print("Token deleted from this computer." if instagram.disconnect() else "There was no stored token.")
+        print("To withdraw access at Instagram too: Instagram > Settings > Website permissions > Apps and websites > remove the app.")
+
+
 def main():
     p = argparse.ArgumentParser(prog="ci", description="Hazem Content Intelligence Engine")
     p.add_argument("-v", "--verbose", action="store_true")
@@ -150,9 +213,19 @@ def main():
     n.add_argument("--author", default="Claude Code")
     k = sp.add_parser("competitor", help="follow a YouTube channel (URL, @handle or id)")
     k.add_argument("channel")
+    y = sp.add_parser("youtube", help="official YouTube API: connection test, quota, your own channel")
+    y.add_argument("action", choices=["test", "quota", "mine", "posts", "disconnect"])
+    g = sp.add_parser("instagram", help="your own Instagram account, official read-only API")
+    g.add_argument("action", choices=["token", "login", "test", "collect", "status", "posts", "questions", "disconnect"])
+    g.add_argument("--comments", action="store_true", help="with login: also ask for the optional comments permission")
+    g.add_argument("--force", action="store_true")
+    for o in (y, g):
+        o.add_argument("--limit", type=int, default=25)
+        o.add_argument("--delete-data", action="store_true", help="with disconnect: also delete your stored account data")
     sp.add_parser("health", help="source health report")
     b = sp.add_parser("backup", help="compressed copy of the database")
     b.add_argument("dest", nargs="?")
+    b.add_argument("--private", action="store_true", help="back up your own account data instead (stays in data/private)")
     e = sp.add_parser("restore", help="restore a backup (never overwrites)")
     e.add_argument("src")
     sp.add_parser("dashboard", help="open the local dashboard")
@@ -162,10 +235,13 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8")
     (config.ROOT / "logs").mkdir(exist_ok=True)
     logging.basicConfig(level=logging.WARNING, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
+    for h in logging.getLogger().handlers:
+        h.setFormatter(safety.ScrubFormatter("%(asctime)s %(message)s", "%H:%M:%S"))
+    logging.getLogger("urllib3").setLevel(logging.WARNING)      # its debug lines contain full addresses
     lg = logging.getLogger("ci")
     lg.setLevel(logging.DEBUG if a.verbose else logging.INFO)
     fh = logging.FileHandler(config.ROOT / "logs" / f"{now():%Y-%m}.log", encoding="utf-8")
-    fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    fh.setFormatter(safety.ScrubFormatter("%(asctime)s %(levelname)s %(message)s"))
     lg.addHandler(fh)
 
     if a.cmd == "restore":
@@ -174,6 +250,14 @@ def main():
     if a.cmd == "dashboard":
         import subprocess
         sys.exit(subprocess.call([sys.executable, "-m", "streamlit", "run", str(config.ROOT / "dashboard" / "app.py"), "--server.address", "127.0.0.1", "--browser.gatherUsageStats", "false"]))
+    if a.cmd in ("youtube", "instagram"):
+        try:
+            return own(a)
+        except http.SourceError as e:
+            raise SystemExit(safety.scrub(f"Did not work: {e}")) from None
+    if a.cmd == "backup" and a.private:
+        print("Saved", accounts.backup(accounts.connect()), "- keep it private, it holds your account data")
+        return
     con = db.connect()
     if a.cmd in ("init", "sync", "daily", "weekly", "collect"):
         t, kw = db.sync_topics(con)
@@ -188,7 +272,7 @@ def main():
         print("Analysis run", scoring.analyze(con))
     elif a.cmd in ("daily", "weekly", "report"):
         if a.cmd == "daily" or (a.cmd == "weekly" and not a.no_collect):
-            print(json.dumps(pipeline.run(con, None, getattr(a, "force", False)), indent=1))
+            print(json.dumps({**pipeline.run(con, None, getattr(a, "force", False)), **accounts.daily()}, indent=1))
         if a.cmd != "report":
             scoring.analyze(con)
         report.save(report.health(con), "source_health.md")

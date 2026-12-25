@@ -26,6 +26,11 @@ youtube:
   comments_per_video: 60
   max_transcripts: 25
   max_details: 60
+  # Used only with YOUTUBE_API_KEY. Google's free limits are 100 searches and 10,000 other units a day.
+  daily_searches: 90
+  daily_units: 9000
+  stats_refresh_hours: 72     # stored videos are re-read in batches of 50 (1 unit per batch)
+  api_retention_days: 30      # YouTube's policy: data read with a key only may not be kept longer. Do not raise it.
   pause_seconds: 1
 
 reddit:
@@ -54,4 +59,24 @@ scoring:
   min_gap_sample: 10          # fewer relevant competitor videos than this: content gap is "missing"
   min_baseline_videos: 5
   outlier_ratio: 3.0
+  outlier_z: 2.0              # and this far outside the channel's own normal spread
+  strong_baseline_videos: 15  # below either of these two, the outlier is labelled "weak baseline"
+  strong_baseline_views: 500
   outlier_min_views: 1000
+
+instagram:                    # your own account only, official API
+  graph_version: v27.0        # latest on 25 Dec 2026. Meta supports a version for about two years
+  max_media: 500
+  insights_refresh_hours_new: 20     # posts younger than 30 days
+  insights_refresh_hours_old: 168
+  comments_refresh_hours: 20
+  max_comment_media: 60
+  max_comments_per_media: 200
+  stop_at_usage_percent: 80   # stop when Meta says this much of the hourly allowance is used
+
+performance:
+  min_baseline: 5             # fewer comparable posts than this: no comparison is shown
+  mature_days: 3              # insights can arrive up to 48 hours late
+  strong_ratio: 2.0
+  weak_ratio: 0.5
+  stale_hours: 48

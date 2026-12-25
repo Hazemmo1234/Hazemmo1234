@@ -2,11 +2,23 @@
 
 25 Dec 2026, Ubuntu 24.04, Python 3.13.
 
-## Automated: 102 passed
+## Official connections: not finished
 
-`.venv/bin/python -m pytest -q`, about 16 seconds, no network. Covers Arabic text handling, trend rules, scoring, confidence, outliers, gaps, injury stories, parsers, privacy cleaning, reports, backup and all dashboard sections. Reddit and the YouTube Data API are tested on saved samples only.
+| What | Result |
+|---|---|
+| YouTube API with a real key | **Not run yet.** Waiting for the key |
+| Instagram with the real account | **Not run yet.** Waiting for authorization |
+| Google's live answer to a wrong key | Passed: clear message, then the labelled fallback took over |
+| `youtube mine` through the fallback, on a public test channel | Passed |
+| Database upgrade on the real data | Passed: copy saved, all rows kept and labelled, integrity check ok |
+| Fallback collector after the changes | Passed: 68 requests worked, 11 single videos failed; stopped by hand after 8 minutes |
+| Own-account screens in Chromium | Passed with made-up data in a temporary folder |
 
-## Run for real
+## Automated: 141 passed
+
+`.venv/bin/python -m pytest -q`, about 30 seconds, no network. Covers the official connections with answers shaped like Google's and Meta's documentation: error types, quotas, token renewal, login checks, missing metrics, missing permissions, history, separation of own and competitor data, and that no token reaches an address, log, report or Git. Also covers Arabic text handling, trend rules, scoring, confidence, outliers, gaps, injury stories, parsers, privacy cleaning, reports, backup and all dashboard sections. Reddit and the YouTube Data API are tested on saved samples only.
+
+## First version, run for real
 
 | What | Result |
 |---|---|
@@ -29,7 +41,6 @@
 ## Not tested
 
 - The other seven `/content-research` modes inside Claude Code
-- YouTube Data API with a real key
 - `schedule.sh --install` and runs started by cron
 - `WITH_CLAUDE=1` in the weekly script
 - Week-over-week comparison on real history (tested with sample data)

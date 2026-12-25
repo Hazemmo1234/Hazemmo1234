@@ -2,6 +2,7 @@
 import re
 from collections import Counter, defaultdict
 from functools import lru_cache
+from math import log1p
 from statistics import median
 
 from . import config
@@ -84,14 +85,18 @@ def outliers(con, tid=None):
     chan = defaultdict(list)
     for r in con.execute("SELECT id, channel_id, views, duration_s, published_at FROM v_video_latest WHERE views IS NOT NULL AND channel_id IS NOT NULL"):
         chan[r["channel_id"]].append((r["id"], r["views"], is_short(r["duration_s"]), age_days(r["published_at"])))
+    from .accounts import own_youtube_id
+    mine = own_youtube_id()       # your own channel is first-party data and never appears among competitors
     out = []
     for v in vids:
-        d = {k: v[k] for k in ("id", "external_id", "url", "title", "channel", "channel_url", "views", "likes", "comments", "language", "published_at", "published_precision", "duration_s", "is_competitor", "metrics_at")}
+        if mine and (v["channel_url"] or "").endswith(mine):
+            continue
+        d = {k: v[k] for k in ("id", "external_id", "url", "title", "channel", "channel_url", "views", "likes", "comments", "language", "published_at", "published_precision", "duration_s", "is_competitor", "metrics_at", "metrics_source")}
         age = age_days(v["published_at"])
         d["age_days"] = None if age is None else round(age)
         d["views_per_day"] = round(v["views"] / max(age, 1), 1) if age is not None else None
         d["engagement_rate"] = round((v["likes"] + (v["comments"] or 0)) / v["views"], 4) if v["likes"] is not None and v["views"] else None
-        d["ratio"] = d["baseline_median"] = None
+        d["ratio"] = d["baseline_median"] = d["spread"] = d["strength"] = None
         d["baseline_n"] = 0
         if age is None:
             d["baseline_note"] = "publication date unknown, so no fair comparison"
@@ -102,9 +107,16 @@ def outliers(con, tid=None):
             if len(peers) >= cfg["min_baseline_videos"]:
                 d["baseline_median"] = median(peers)
                 d["ratio"] = round(v["views"] / max(d["baseline_median"], 1), 2)
+                # How unusual is this for a channel whose videos already vary a lot? Robust z-score on log views.
+                logs = [log1p(p) for p in peers]
+                mid = median(logs)
+                mad = 1.4826 * median(abs(x - mid) for x in logs)
+                d["spread"] = round((log1p(v["views"]) - mid) / max(mad, 0.35), 1)
             else:
                 d["baseline_note"] = f"only {len(peers)} of the channel's videos have a similar age and format"
-        d["outlier"] = bool(d["ratio"] and d["ratio"] >= cfg["outlier_ratio"] and v["views"] >= cfg["outlier_min_views"])
+        d["outlier"] = bool(d["ratio"] and d["ratio"] >= cfg["outlier_ratio"] and d["spread"] >= cfg["outlier_z"] and v["views"] >= cfg["outlier_min_views"])
+        if d["outlier"]:
+            d["strength"] = "strong baseline" if d["baseline_n"] >= cfg["strong_baseline_videos"] and d["baseline_median"] >= cfg["strong_baseline_views"] else "weak baseline"
         out.append(d)
     out.sort(key=lambda x: (-(x["ratio"] or 0), -x["views"]))
     return out
@@ -236,8 +248,11 @@ def injury_stories(con, days=14, min_outlets=3):
 
 
 def channel_table(con):
-    rows = []
+    from .accounts import own_youtube_id
+    rows, mine = [], own_youtube_id()
     for c in con.execute("SELECT * FROM channels"):
+        if c["external_id"] == mine:
+            continue
         vs = [r for r in con.execute("SELECT views, duration_s FROM v_video_latest WHERE channel_id=? AND views IS NOT NULL", (c["id"],))]
         lng = [r["views"] for r in vs if not is_short(r["duration_s"])]
         rows.append({**dict(c), "videos": len(vs), "median_views_long": median(lng) if len(lng) >= 5 else None})

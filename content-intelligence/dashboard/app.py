@@ -10,7 +10,7 @@ import pandas as pd
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from engine import config, db, report, scoring, signals  # noqa: E402
+from engine import accounts, config, db, instagram, report, scoring, signals, usage  # noqa: E402
 from engine.text import normalize  # noqa: E402
 from engine.timeutil import CAIRO, cairo, cairo_date, parse  # noqa: E402
 from engine.trends import LABELS, explain  # noqa: E402
@@ -41,10 +41,10 @@ def get_stories(_con, days, stamp):
     return signals.injury_stories(_con, days, 2)
 
 
-SECTIONS = ["Content opportunities", "Trending in Egypt", "Emerging fitness topics", "Rehabilitation questions", "Sports injury news", "Competitor outliers", "Scientific research", "Historical trends", "Source health"]
+SECTIONS = ["My Instagram Performance", "My YouTube Performance", "Competitor Intelligence", "Content opportunities", "Trending in Egypt", "Emerging fitness topics", "Rehabilitation questions", "Sports injury news", "Scientific research", "Historical trends", "Source health"]
 with st.sidebar:
     st.title("Content Intelligence")
-    section = st.radio("Section", SECTIONS, label_visibility="collapsed")
+    section = st.radio("Section", SECTIONS, index=SECTIONS.index("Content opportunities"), label_visibility="collapsed")
     st.divider()
     topic = st.selectbox("Topic", [None, *topics], format_func=lambda t: "All topics" if t is None else f"{topics[t]['name']} · {topics[t]['name_ar'] or ''}")
     query = st.text_input("Search", placeholder="ركبة, ACL…")
@@ -76,10 +76,123 @@ def table(rows, cols, height=None):
     st.dataframe(df[list(cols)], hide_index=True, width="stretch", column_config=cols, **({"height": height} if height else {}))
 
 
+SRC = {"youtube_api": "Official API", "youtube_keyless": "Fallback, no key"}
 C, L, N = st.column_config.TextColumn, st.column_config.LinkColumn, st.column_config.NumberColumn
 link = lambda label="Source": L(label, display_text="open", width="small")  # noqa: E731
 
+
+
+def num(v, f=",.0f"):
+    return "not returned" if v is None else format(v, f)
+
+
+def line(df, y, title):
+    """One series over time."""
+    base = alt.Chart(df).encode(x=alt.X("date:T", title=None, axis=alt.Axis(grid=False, format="%d %b", tickCount=6)), y=alt.Y(f"{y}:Q", title=None, scale=alt.Scale(zero=False), axis=alt.Axis(tickCount=3, gridColor="#ececec", domain=False, ticks=False)),
+                                tooltip=[alt.Tooltip("date:T", title="Date", format="%d %b %Y"), alt.Tooltip(f"{y}:Q", title=title, format=",.0f")])
+    st.markdown(f"**{title}**")
+    st.altair_chart((base.mark_line(color=BLUE, strokeWidth=2) + base.mark_circle(color=BLUE, size=50)).properties(height=190).configure_view(stroke=None), width="stretch")
+
+
+def own_account(platform, name):
+    """First-party data only: reads data/private/accounts.db and nothing from the research database."""
+    if not accounts.db_path().exists():
+        return
+    own = accounts.connect()
+    fresh, acc = accounts.freshness(own, platform), accounts.account(own, platform)
+    if fresh["last"]:
+        when = f"Last successful update {cairo(fresh['last_success'])} Cairo time" if fresh["last_success"] else "No successful update yet"
+        {"fresh": st.success, "stale": st.warning}.get(fresh["state"], st.error)(f"Data is {fresh['state']}. {when}.", icon={"fresh": ":material/check_circle:", "stale": ":material/schedule:"}.get(fresh["state"], ":material/error:"))
+        if fresh["last"]["error"]:
+            st.warning(f"Last run reported: {fresh['last']['error']}")
+    if not acc:
+        return
+    snap = {}
+    for r in own.execute("SELECT * FROM account_snapshots WHERE account_id=? ORDER BY taken_at", (acc["id"],)):
+        snap.setdefault(r["metric"], []).append(r)
+    rows = accounts.posts(own, platform)
+    judged = [r for r in rows if r["ratio"] is not None]
+    st.markdown(f"**{html.escape(acc['name'] or acc['username'] or '')}**" + (f" · @{html.escape((acc['username'] or '').lstrip('@'))}" if acc["username"] else ""))
+    c = st.columns(4)
+    last = lambda m: snap[m][-1]["value"] if m in snap else None  # noqa: E731
+    c[0].metric("Followers" if platform == "instagram" else "Subscribers", num(last("followers")))
+    c[1].metric("Posts" if platform == "instagram" else "Videos", num(last("media_count")))
+    c[2].metric("Posts compared fairly", len(judged))
+    c[3].metric("Unusually strong", sum(r["verdict"] == "unusually strong" for r in judged))
+
+    left, right = st.columns(2)
+    foll = pd.DataFrame([{"date": pd.Timestamp(r["taken_at"]), "n": r["value"]} for r in snap.get("followers", [])])
+    days = pd.DataFrame([{"date": pd.Timestamp(r["day"]), "n": r["value"]} for r in own.execute("SELECT day, value FROM account_days WHERE account_id=? AND metric='reach' ORDER BY day", (acc["id"],))])
+    with left:
+        if len(foll) > 1:
+            line(foll, "n", "Followers" if platform == "instagram" else "Subscribers")
+        else:
+            st.caption("The follower chart starts after the second update.")
+    with right:
+        if len(days) > 1:
+            line(days, "n", "Accounts reached per day")
+
+    st.subheader("Posts against your own history")
+    p = config.settings()["performance"]
+    st.caption(f"Each post is compared with the median views of your own posts of the same format and similar age. {p['strong_ratio']:g}x or more is unusually strong. Posts younger than {p['mature_days']} days are not judged. "
+               "These comparisons are calculated by this tool" + (", not by Instagram. An empty cell means Instagram did not return the number." if platform == "instagram" else ", not by YouTube. An empty cell means YouTube did not return the number."))
+    kinds = sorted({r["kind"] for r in rows})
+    a, b = st.columns(2)
+    kind = a.selectbox("Format", ["All", *kinds], key=platform + "k", format_func=lambda k: {"REELS": "Reels", "FEED": "Feed posts", "short": "Up to 3 minutes", "video": "Longer videos"}.get(k, k))
+    order = b.selectbox("Sort by", ["Strongest against your history", "Newest", "Views"], key=platform + "o")
+    show = [r for r in rows if (kind == "All" or r["kind"] == kind) and in_range(r["published_at"]) and hit(r["title"])]
+    show.sort(key=lambda r: {"Newest": -(parse(r["published_at"]).timestamp() if r["published_at"] else 0), "Views": -(r["metrics"].get("views") or 0)}.get(order, -(r["ratio"] or 0)))
+    pct = lambda v: None if v is None else v * 100  # noqa: E731
+    out = [{"title": r["title"] or "(no caption returned)", "date": parse(r["published_at"]), "ratio": r["ratio"], "verdict": r["verdict"], "why": "; ".join(r["why"]), **{k: r["metrics"].get(k) for k in ("views", "reach", "likes", "comments", "shares", "saved")},
+            "watch": r["metrics"]["ig_reels_avg_watch_time"] / 1000 if r["metrics"].get("ig_reels_avg_watch_time") is not None else None, "save_rate": pct(r["save_rate"]), "share_rate": pct(r["share_rate"]), "url": r["url"]} for r in show]
+    cols = {"title": C("Post", width="large"), "date": st.column_config.DateColumn("Published"), "verdict": C("Result"), "ratio": N("vs your median", format="%.1fx"), "views": N("Views", format="localized"), "likes": N("Likes", format="localized"), "comments": N("Comments", format="localized")}
+    if platform == "instagram":
+        cols |= {"reach": N("Reach", format="localized"), "shares": N("Shares", format="localized"), "saved": N("Saves", format="localized"), "save_rate": N("Saves/reach", format="%.2f%%"), "share_rate": N("Shares/reach", format="%.2f%%"), "watch": N("Avg watch", format="%.1f s"), "why": C("What stood out", width="medium")}
+    table(out, {**cols, "url": link("Post")}, 480) if out else empty("No stored posts match these filters.")
+
+    if rows:
+        with st.expander("History of one post"):
+            ids = {r["id"]: r for r in rows}
+            pick = st.selectbox("Post", list(ids), key=platform + "p", format_func=lambda i: f"{cairo_date(ids[i]['published_at'])} · {(ids[i]['title'] or 'no caption')[:80]}")
+            h = pd.DataFrame([dict(r) for r in own.execute("SELECT taken_at, metric, value FROM media_snapshots WHERE media_id=? ORDER BY taken_at", (pick,))])
+            if h.empty:
+                st.write("No numbers stored for this post.")
+            else:
+                h["Updated"] = h.taken_at.map(cairo)
+                st.dataframe(h.pivot_table(index="Updated", columns="metric", values="value", sort=False).reset_index(), hide_index=True, width="stretch")
+    if platform == "instagram":
+        st.subheader("Questions your audience keeps asking")
+        q = accounts.questions(own)
+        if q["groups"]:
+            st.caption(f"{q['total']} questions found in comments on your posts. Usernames are not stored.")
+            for g in q["groups"]:
+                with st.expander(f"{g['aspect']}: {g['questions']} questions on {g['posts']} posts"):
+                    st.markdown("\n".join(f"- {report.esc(e['text'])} ({report.link('post', e['post'])})" for e in g["examples"]))
+        else:
+            st.write("No comment questions stored. Reading comment text needs the optional comments permission.")
+    if platform == "youtube":
+        st.caption("Public numbers only. Watch time, retention and traffic sources need a Google login, which this tool does not ask for. YouTube's rules limit this history to 30 days.")
+    own.close()
+
+
 st.header(section)
+if section == "My Instagram Performance":
+    s = instagram.status()
+    if not s["connected"]:
+        st.info(f"Instagram: {s['state']}." + (" Run `./ci instagram login` in a terminal. INSTALLATION.md, step 4, has the full guide." if "not connected" in s["state"] or "expired" in s["state"] else " Run `./ci instagram collect`."))
+    else:
+        st.markdown(f"**Connected**{' to @' + html.escape(s['username']) if s['username'] else ''}. " + (f"Access ends {cairo_date(s['expires_at'])} and is renewed automatically by the daily run." if s["expires_at"] else "The end date of the access is known after the first automatic renewal."))
+    own_account("instagram", "Instagram")
+    if s["notes"]:
+        st.subheader("Permissions and missing metrics")
+        table([{**n, "when": cairo(n["at"])} for n in s["notes"]], {"item": C("Item", width="medium"), "status": C("Status"), "message": C("Detail", width="large"), "when": C("Checked (Cairo)")})
+    st.stop()
+if section == "My YouTube Performance":
+    import os
+    if not os.environ.get("YOUTUBE_CHANNEL"):
+        st.info("Your channel is not set up. Put `YOUTUBE_CHANNEL=@yourhandle` in `.env`, then run `./ci youtube mine`.")
+    own_account("youtube", "YouTube")
+    st.stop()
 if not run and section != "Source health":
     st.warning("Nothing analysed yet. Run `./ci daily` first.")
     st.stop()
@@ -160,16 +273,21 @@ elif section == "Sports injury news":
             st.write(f"{s['articles']} headlines, {cairo_date(s['first'])} to {cairo_date(s['last'])}. Body parts named: {', '.join(f'{k} ({v})' for k, v in s['body_parts'].items()) or 'none'}. Recurrence mentioned in {s['recurrence_mentions']}.")
             st.markdown("\n".join(f"- {cairo_date(i['published_at'])}, {report.esc(i['outlet'])}: {report.link(i['title'], i['url'])}" for i in s["items"][:15]))
 
-elif section == "Competitor outliers":
+elif section == "Competitor Intelligence":
+    st.caption("Public data about other YouTube channels. Your own account is never included here. Instagram competitors are not available: the connected Instagram login only covers your own account.")
     c1, c2, c3 = st.columns(3)
     only = c1.toggle("Outliers only", True)
     lang = c2.selectbox("Language", ["Arabic", "English", "All"])
     comp = c3.toggle("Followed competitors only")
     cfg = config.settings()["scoring"]
-    st.caption(f"An outlier has at least {cfg['outlier_ratio']:g}x the median views of the same channel's videos of the same format and similar age. Without a fair baseline no ratio is shown.")
-    rows = [{**v, "date": parse(v["published_at"]), "eng": v["engagement_rate"] * 100 if v["engagement_rate"] is not None else None, "note": v.get("baseline_note") or f"{v['baseline_n']} videos, median {v['baseline_median']:,.0f}"} for v in get_outliers(con, topic, stamp)
+    st.caption(f"An outlier has at least {cfg['outlier_ratio']:g}x the median views of the same channel's videos of the same format and similar age, and stands clear of that channel's normal ups and downs. Ratios are calculated by this tool, not by YouTube. Without a fair baseline no ratio is shown.")
+    rows = [{**v, "src": SRC.get(v["metrics_source"], "unknown"), "date": parse(v["published_at"]), "eng": v["engagement_rate"] * 100 if v["engagement_rate"] is not None else None, "note": v.get("baseline_note") or f"{v['baseline_n']} videos, median {v['baseline_median']:,.0f}"} for v in get_outliers(con, topic, stamp)
             if (not only or v["outlier"]) and in_range(v["published_at"]) and hit(v["title"], v["channel"]) and (lang == "All" or (v["language"] in ("ar", "arz")) == (lang == "Arabic")) and (not comp or v["is_competitor"])]
-    table(rows[:400], {"title": C("Video", width="large"), "channel": C("Channel"), "ratio": N("vs channel median", format="%.1fx"), "views": N("Views", format="localized"), "views_per_day": N("Views/day", format="localized"), "eng": N("Engagement", format="%.1f%%"), "date": st.column_config.DateColumn("Published"), "note": C("Baseline"), "url": link("Video")}, 620) if rows else empty()
+    table(rows[:400], {"title": C("Video", width="large"), "channel": C("Channel"), "ratio": N("vs channel median", format="%.1fx"), "strength": C("Reliability"), "views": N("Views", format="localized"), "views_per_day": N("Views/day", format="localized"), "eng": N("Engagement", format="%.1f%%"), "date": st.column_config.DateColumn("Published"), "note": C("Baseline"), "src": C("Collected by"), "url": link("Video")}, 520) if rows else empty()
+    st.subheader("Channels")
+    ch = [c for c in signals.channel_table(con) if hit(c["title"]) and c["videos"] >= 5 and (not comp or c["is_competitor"])]
+    ch.sort(key=lambda c: (-c["is_competitor"], -(c["median_views_long"] or 0)))
+    table([{**c, "followed": "yes" if c["is_competitor"] else "", "src": SRC.get(c["source_id"], "unknown")} for c in ch[:200]], {"title": C("Channel", width="large"), "followed": C("Followed"), "subscribers": N("Subscribers", format="localized"), "videos": N("Videos stored"), "median_views_long": N("Median views, longer videos", format="localized"), "src": C("Collected by"), "url": link("Channel")}, 360) if ch else empty()
 
 elif section == "Scientific research":
     lvl = st.multiselect("Study design level", ["strong", "moderate", "limited", "anecdotal"], placeholder="Any level", help="Strong: guidelines, meta-analyses, systematic reviews. Moderate: randomised trials. Design only; study quality is not appraised.")
@@ -223,3 +341,5 @@ elif section == "Source health":
     st.markdown(f"**{n - len(bad)} of {n} sources are working.**" + (f" Needs attention: {', '.join(bad)}." if bad else ""))
     table(rows, {"name": C("Source", width="medium"), "status": C("Last run"), "last": C("Last success (Cairo)"), "records": N("Records"), "new_records": N("New"), "error": C("Problem", width="large"), "note": C("Good to know", width="large")}, 530)
     st.caption(report.LIMITS)
+    st.subheader("YouTube API quota today")
+    st.text(usage.youtube_report())

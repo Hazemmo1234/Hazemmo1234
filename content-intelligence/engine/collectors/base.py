@@ -2,6 +2,7 @@
 import logging
 import traceback
 
+from .. import safety
 from ..http import Blocked, RateLimited, SourceError
 from ..timeutil import age_days, utcnow
 
@@ -55,7 +56,7 @@ class Run:
             self.con.rollback()
             self.failed += 1
             self.consecutive += 1
-            self.errors.append(f"{unit}: {e if isinstance(e, SourceError) else type(e).__name__ + ': ' + str(e)[:200]}")
+            self.errors.append(safety.scrub(f"{unit}: {e if isinstance(e, SourceError) else type(e).__name__ + ': ' + str(e)[:200]}"))
             log.warning("%s | %s", self.source, self.errors[-1])
             if not isinstance(e, SourceError):
                 log.debug(traceback.format_exc())
@@ -72,7 +73,7 @@ class Run:
             status, err = "skipped", str(ev)
         elif et and issubclass(et, Exception):
             self.con.rollback()
-            status, err = "failed", f"{et.__name__}: {ev}"
+            status, err = "failed", safety.scrub(f"{et.__name__}: {ev}")
         else:
             status = "failed" if self.failed and not self.ok else "partial" if self.failed else "ok" if self.ok else "fresh" if self.skipped else "ok"
             err = "; ".join(dict.fromkeys(self.errors[:4])) or None

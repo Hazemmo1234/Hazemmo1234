@@ -1,5 +1,19 @@
 # Implementation log
 
+## Official YouTube and Instagram connections, 25 Dec 2026
+
+The research engine was extended, not rebuilt. `research.db` was copied before its structure changed, and 10,543 stored videos kept their data and got a source label.
+
+| Found | Done |
+|---|---|
+| The old API code counted a search as 100 units. Since June 2026 searches have their own limit of 100 a day | Two counters, both stored |
+| A 3x ratio alone flagged channels whose views always swing | The spread of the channel now counts too: 286 flagged videos became 140 |
+| YouTube forbids keeping key-only numbers beyond 30 days | Refresh and automatic deletion |
+| Meta's "next page" address contains the token | Pages are followed by cursor instead |
+| One unsupported Instagram metric makes the whole request fail | Each metric is then asked alone and the refused one is listed |
+
+## First version
+
 Built on 25 Dec 2026.
 
 1. **Audit.** Checked the repository and each suggested project. Nothing existing was changed: `arabic-content-system/` is untouched, and no `.mcp.json` or `.claude/` existed before.
