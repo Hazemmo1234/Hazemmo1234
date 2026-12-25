@@ -1,0 +1,57 @@
+# Editable settings. Nothing secret goes here; keys go in .env.
+region: EG
+interface_language: ar
+
+google_trends:
+  max_keywords_web: 80        # tracked keywords refreshed per run
+  max_keywords_youtube: 45
+  refresh_hours: 144          # interest moves weekly, so refresh about once a week
+  pause_seconds: 2
+  provisional_points: 2       # Google's newest weekly points swing wildly for small terms, so trends ignore them
+  anchor: "وجع الظهر"         # every comparison includes this term, so topics share one scale
+
+google_suggest:
+  max_keywords: 150
+  refresh_hours: 72
+  pause_seconds: 0.4
+
+youtube:
+  max_queries: 40
+  results_per_query: 20
+  refresh_hours: 120
+  channel_refresh_hours: 72
+  max_channels: 60            # channels given a baseline per run
+  baseline_videos: 30
+  max_comment_videos: 25
+  comments_per_video: 60
+  max_transcripts: 25
+  max_details: 60
+  pause_seconds: 1
+
+reddit:
+  refresh_hours: 20
+  pause_seconds: 7            # Reddit's public feeds allow few anonymous requests
+  max_requests: 40
+  subreddits_egypt: [Egypt, AskEgypt, ExEgypt, CAIRO]
+  subreddits_rehab: [ACL, KneeInjuries, backpain, Sciatica, PlantarFasciitis, tendonitis, physicaltherapy]
+  subreddits_training: [Fitness, xxfitness, bodyweightfitness, running, 10s, padel, weightroom, StrengthTraining]
+
+news:
+  refresh_hours: 10
+  gdelt_pause_seconds: 15     # GDELT asks for one request every 5 seconds and is strict about it
+  gdelt_timespan: 14d
+  feeds:                      # direct publisher RSS feeds
+    - {name: BBC Sport Football, url: "https://feeds.bbci.co.uk/sport/football/rss.xml", language: en, country: GB}
+    - {name: BBC Sport Tennis, url: "https://feeds.bbci.co.uk/sport/tennis/rss.xml", language: en, country: GB}
+    - {name: BBC Arabic Sport, url: "https://feeds.bbci.co.uk/arabic/sports/rss.xml", language: ar, country: GB}
+
+science:
+  refresh_hours: 336
+  results_per_topic: 12
+
+scoring:
+  window_days: 30
+  min_gap_sample: 10          # fewer relevant competitor videos than this: content gap is "missing"
+  min_baseline_videos: 5
+  outlier_ratio: 3.0
+  outlier_min_views: 1000

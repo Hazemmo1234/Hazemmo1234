@@ -1,0 +1,12 @@
+# Direct dependencies. requirements.lock holds the exact tested versions.
+trendspyg>=2.0,<3
+yt-dlp>=2026.12.12
+youtube-transcript-api>=1.2.6,<2
+feedparser>=6.0.12,<7
+requests>=2.32
+PyYAML>=6
+pandas>=2.2
+altair>=5.5
+streamlit>=1.50
+tzdata
+pytest>=8

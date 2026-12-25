@@ -1,0 +1,17 @@
+# What audiences ask about and what videos cover. Used for gap analysis: an aspect that people ask about
+# often and videos rarely mention is a possible gap. Regular expressions run on normalised text
+# (أ->ا, ة->ه, ى->ي, lower case).
+timeline: {label: "How long it takes", ar: "المدة", rx: "مده|كام يوم|كام اسبوع|كام شهر|قد ايه وقت|بعد كام|كم يستغرق|كم يوم|كم شهر|شهور|اسابيع|امتي هرجع|امتي ارجع|امتي اقدر|how long|recovery time|timeline|\\bweeks\\b|\\bmonths\\b"}
+return: {label: "Returning to sport or gym", ar: "الرجوع للعب والتمرين", rx: "ارجع|هرجع|رجوع|العوده|للملاعب|العب كوره|اتمرن تاني|اروح الجيم|return to|go back to|back to (?:sport|gym|running|playing)|play again"}
+progression: {label: "Progressing the load", ar: "زيادة الحمل بالتدريج", rx: "تحميل|زياده الوزن|ازود|نزود|زود الوزن|تدريجي|اوزان|مقاومه|عدات|مجموعات|progress|overload|heavier|add weight|load(?:ing)?\\b|\\bsets\\b|\\breps\\b"}
+criteria: {label: "Tests and criteria for readiness", ar: "اختبارات الجاهزية", rx: "اختبار|معايير|جاهز|اقيس|قياس القوه|\\btest\\b|criteria|ready to|readiness|symmetry"}
+recurrence: {label: "Why it comes back", ar: "ليه بترجع تاني", rx: "رجع تاني|بترجع تاني|بيرجع تاني|رجعت تاني|اتكرر|متكرر|تكرار|كل شويه|comes? back|came back|recur|re injur|reinjur|again and again|keeps? (?:coming|hurting|happening)"}
+mechanism: {label: "Why it hurts (mechanism)", ar: "السبب والميكانيزم", rx: "سبب|اسباب|بسبب|ليه بي|ليه بت|لماذا|ميكانيك|ايه اللي بيخلي|\\bwhy\\b|\\bcauses?\\b|mechani|biomechanic"}
+exercise: {label: "Which exercises", ar: "التمارين", rx: "تمرين|تمارين|تمرينات|تقويه|exercis|strengthen|workout|routine"}
+train_with_pain: {label: "Training with pain, or rest", ar: "أتمرن مع الوجع ولا أرتاح", rx: "ينفع العب|ينفع اتمرن|ينفع اكمل|ينفع امشي|اكمل تمرين|اوقف|اتوقف|ارتاح|راحه|can i (?:still )?(?:train|run|play|squat|walk|lift|do)|should i (?:rest|stop)|keep training|train through|\\brest\\b"}
+surgery: {label: "Surgery or not", ar: "عملية ولا لا", rx: "عمليه|جراحه|منظار|بدون جراحه|surgery|surgical|operation|without surgery"}
+passive: {label: "Injections, medicine, creams, massage", ar: "حقن وأدوية ومساج", rx: "حقن|حقنه|دواء|دوا\\b|مرهم|مسكن|مساج|حجامه|تلج|كمادات|انجكشن|injection|cortisone|\\bprp\\b|medicine|cream|massage|\\bice\\b|ibuprofen"}
+diagnosis: {label: "What do I have, do I need a scan", ar: "التشخيص والأشعة", rx: "اشعه|رنين|تشخيص|اعراض|ازاي اعرف|اعرف منين|\\bmri\\b|x ray|diagnos|symptom|how do i know"}
+warning_signs: {label: "When to see a doctor", ar: "امتى تروح لدكتور", rx: "اروح لدكتور|دكتور ايه|علامات الخطر|خطير|خطر|تنميل|see a doctor|red flag|serious|numbness"}
+individual: {label: "Body differences and age", ar: "اختلاف الأجسام والسن", rx: "طول الفخذ|عظمه الفخذ|تشريح|اختلاف|سني\\b|عندي \\d\\d سنه|عمري|femur|anatomy|body type|proportion|years old|\\bage\\b"}
+myth: {label: "Myths and mistakes", ar: "أخطاء وخرافات", rx: "خرافه|غلط|اخطاء|حقيقه|هل صحيح|بيبوظ|myth|mistake|wrong|truth"}

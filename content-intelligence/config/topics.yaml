@@ -1,0 +1,544 @@
+# Keyword library. Add a topic or a keyword here, then run:  ./ci sync
+#
+# keywords: arz = Egyptian Arabic, ar = Standard Arabic, en = English, arabizi = Latin-letter Arabic.
+#   The first arz, ar and en keyword is also the YouTube / Reddit / news search phrase. All feed autocomplete. Spelling variants (أ/ا, ة/ه, ى/ي) are matched automatically.
+# trend: short head terms with real Egyptian search volume, followed in Google Trends.
+# trend_proxy: head terms BROADER than the topic (e.g. "البادل" for padel injuries). Scored at half weight.
+# match: text belongs to the topic only if EVERY list has a hit. "word*" matches any ending. "@x" is a group.
+# fit: 0-5, how well the topic fits Hazem's expertise. This is an editorial setting, NOT measured data.
+groups:
+  pain: [وجع*, الم, الام, بيوجع*, بتوجع*, توجع*, يوجع*, واجع*, بتالم*, يولم*, تولم*, تعبان*, تعباني, التهاب*, طقطق*, بتطقطق*, تورم*, ورم*, اصاب*, pain*, hurt*, ache*, aching, sore*, injur*, swell*, wag3*, waga3*, btwga3*, bywga3*, click*, crack*, pop, popping]
+  rehab: [تاهيل*, علاج*, تمرين*, تمارين*, تمرينات*, تقوي*, يعالج*, اعالج*, جلسات*, rehab*, therap*, treat*, exercis*, strength*, recover*, stretch*, fix*, heal*]
+  knee: [ركبه, ركبت*, الركب, ركبي, ركب, rokba*, rokbt*, knee*]
+  back: [ضهر*, ظهر*, dahr*, back, lower back, low back, lumbar, spine]
+  shoulder: [كتف*, اكتاف*, katf*, ktfy, shoulder*]
+  ankle: [كاحل*, انكل, الانكل, kahel, ankle*]
+  gym: [جيم, سكوات*, squat*, ديدليفت*, deadlift*, بنش*, bench*, تمرين*, تمارين*, gym, lift*, workout*, training]
+topics:
+- id: knee_pain
+  name: Knee pain
+  name_ar: وجع الركبة
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [وجع الركبة, ركبتي بتوجعني, وجع الركبة مع السلم, ركبتي بتوجعني اعمل ايه, وجع الركبة من الجنب, طقطقة الركبة]
+    ar: [ألم الركبة, علاج ألم الركبة, أسباب ألم الركبة]
+    en: [knee pain, knee pain going up stairs, runner's knee]
+    arabizi: [waga3 el rokba, rokbty btwga3ny]
+  trend: [وجع الركبة, ألم الركبة]
+  trend_proxy: []
+  match: [["@knee"], ["@pain", runner s knee, runners knee, stairs, السلم]]
+  exclude: [بخور, موضه]
+  science: '("patellofemoral pain" OR "anterior knee pain") AND exercise'
+- id: knee_squat
+  name: Knee pain in squats / squat knee mechanics
+  name_ar: الركبة في السكوات
+  category: training
+  fit: 5
+  keywords:
+    arz: [وجع الركبة في السكوات, السكوات بيوجع ركبتي, الركبة تعدي صوابع الرجل, السكوات بيبوظ الركبة]
+    ar: [ألم الركبة أثناء السكوات]
+    en: [knee pain during squats, knees over toes, are squats bad for your knees]
+  trend: []
+  trend_proxy: [السكوات]
+  match: [["@knee"], [سكوات*, سكوات, squat*, knees over toes, صوابع*, lunge*, القرفصاء]]
+  science: '(squat) AND (knee) AND (biomechanics OR "joint load")'
+- id: patellar_tendon
+  name: Patellar tendinopathy (jumper's knee)
+  name_ar: وتر الرضفة
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [التهاب وتر الركبة, وجع تحت الركبة, وجع تحت صابونة الركبة]
+    ar: [التهاب وتر الرضفة, علاج التهاب وتر الرضفة]
+    en: [patellar tendonitis, jumper's knee exercises, patellar tendinopathy]
+  trend: [التهاب اوتار الركبة]
+  trend_proxy: []
+  match: [[وتر الرضف*, اوتار الركبه, وتر الركبه, وتر الصابون*, تحت الركبه, تحت الصابونه, تحت صابون*, صابونه, patellar tend*, jumper s knee, jumpers knee, patella tend*]]
+  science: '"patellar tendinopathy" AND (loading OR exercise)'
+- id: knee_osteoarthritis
+  name: Knee osteoarthritis
+  name_ar: خشونة الركبة
+  category: rehab
+  fit: 4
+  keywords:
+    arz: [خشونة الركبة, علاج خشونة الركبة, تمارين خشونة الركبة, المشي وخشونة الركبة]
+    ar: [احتكاك الركبة, التهاب مفصل الركبة]
+    en: [knee osteoarthritis, knee arthritis exercises]
+    arabizi: [5oshonet el rokba]
+  trend: [خشونة الركبة]
+  trend_proxy: []
+  match: [[خشون*, 5oshon*, احتكاك*, التهاب مفصل, osteoarthrit*, arthriti*], ["@knee", مفصل*, مفاصل*]]
+  science: '"knee osteoarthritis" AND exercise'
+- id: acl
+  name: ACL injury and rehabilitation
+  name_ar: الرباط الصليبي
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [الرباط الصليبي, عملية الرباط الصليبي, تأهيل الصليبي, الرجوع للملاعب بعد الصليبي, تمارين بعد عملية الصليبي]
+    ar: [قطع الرباط الصليبي, إصابة الرباط الصليبي, تأهيل الرباط الصليبي]
+    en: [acl tear, acl rehab, acl return to sport, acl surgery recovery]
+    arabizi: [el robat el salibi]
+  trend: [الرباط الصليبي]
+  trend_proxy: []
+  match: [[صليبي*, acl, anterior cruciate, salibi, cruciate]]
+  exclude: [حروب, الحمله الصليبيه, الحملات, crusade*]
+  science: '"anterior cruciate ligament" AND ("return to sport" OR rehabilitation)'
+- id: meniscus
+  name: Meniscus injury
+  name_ar: الغضروف الهلالي
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [غضروف الركبة, قطع غضروف الركبة, تمارين غضروف الركبة]
+    ar: [تمزق الغضروف الهلالي, علاج غضروف الركبة]
+    en: [meniscus tear, meniscus tear exercises, torn meniscus without surgery]
+  trend: [غضروف الركبة, الغضروف الهلالي]
+  trend_proxy: []
+  match: [[هلالي*, menisc*, غضروف الركبه, غضروف ركبت*, غضروف في الركبه]]
+  science: '"meniscal tear" AND (exercise OR surgery)'
+- id: low_back_pain
+  name: Low back pain
+  name_ar: وجع الضهر
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [وجع الضهر, وجع اسفل الضهر, ضهري بيوجعني, وجع الضهر الصبح, تمارين لوجع الضهر]
+    ar: [ألم أسفل الظهر, علاج ألم أسفل الظهر, أسباب ألم الظهر]
+    en: [lower back pain, lower back pain exercises, back pain when waking up]
+    arabizi: [waga3 el dahr, dahry bywga3ny]
+  trend: [وجع الضهر, ألم الظهر, الم اسفل الظهر]
+  trend_proxy: []
+  match: [["@back"], ["@pain"]]
+  exclude: [ظهر الدراع, ظهر الذراع, ظهر الايد, ظهر اليد, ظهر القدم, diamond gym, دايموند جيم, come back, comes back, bounce back, running back, quarterback, back to school, ظهرت, ظهر امس]
+  science: '"low back pain" AND exercise'
+- id: disc_sciatica
+  name: Disc herniation and sciatica
+  name_ar: الانزلاق الغضروفي وعرق النسا
+  category: rehab
+  fit: 4
+  keywords:
+    arz: [الغضروف, عرق النسا, غضروف الضهر, تمارين عرق النسا, الغضروف والجيم]
+    ar: [الانزلاق الغضروفي, علاج الانزلاق الغضروفي, علاج عرق النسا]
+    en: [herniated disc, sciatica exercises, disc herniation gym]
+  trend: [عرق النسا, الانزلاق الغضروفي]
+  trend_proxy: [الغضروف]
+  match: [[عرق النس*, انزلاق غضروف*, الانزلاق الغضروف*, غضروف الضهر, غضروف الظهر, غضروف قطن*, sciatica*, herniat*, disc bulge, bulging disc, slipped disc, الغضروف القطن*, ديسك, الغضروف والجيم, الغضروف والتمرين]]
+  science: '("lumbar disc herniation" OR sciatica) AND (exercise OR conservative)'
+- id: deadlift_back
+  name: Deadlift and back safety
+  name_ar: الديدليفت والضهر
+  category: training
+  fit: 5
+  keywords:
+    arz: [الديدليفت بيوجع ضهري, الديدليفت والضهر, الديدليفت خطر]
+    ar: [الرفعة المميتة وألم الظهر, تمرين الرفعة الميتة]
+    en: [deadlift back pain, is deadlift bad for your back, rounded back deadlift]
+  trend: []
+  trend_proxy: [الديدليفت]
+  match: [[ديدليفت*, ديدلفت*, ديد ليفت, deadlift*, الرفعه الميته, الرفعه المميته]]
+  science: '(deadlift OR "lifting posture" OR "lumbar flexion") AND "back pain"'
+- id: shoulder_pain
+  name: Shoulder pain
+  name_ar: وجع الكتف
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [وجع الكتف, كتفي بيوجعني, وجع الكتف في الجيم, وجع الكتف من البنش, وجع الكتف وانا نايم]
+    ar: [ألم الكتف, علاج ألم الكتف, أسباب ألم الكتف الأيمن]
+    en: [shoulder pain, shoulder pain bench press, shoulder pain at night]
+    arabizi: [waga3 el katf]
+  trend: [وجع الكتف, ألم الكتف]
+  trend_proxy: []
+  match: [["@shoulder"], ["@pain"]]
+  science: '"shoulder pain" AND exercise'
+- id: rotator_cuff
+  name: Rotator cuff / impingement
+  name_ar: أوتار الكتف والاصطدام
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [اوتار الكتف, التهاب اوتار الكتف, قطع وتر الكتف]
+    ar: [متلازمة اصطدام الكتف, تمزق الكفة المدورة, الكفة المدورة]
+    en: [rotator cuff tear, shoulder impingement, shoulder external rotation exercise, rotator cuff exercises]
+  trend: [اوتار الكتف, التهاب اوتار الكتف]
+  trend_proxy: []
+  match: [[اوتار الكتف, وتر الكتف, اوتار كتف*, الكفه المدوره, اصطدام*, انحشار*, rotator cuff, impingement, external rotation, supraspinatus, subacromial]]
+  exclude: [hip, سياره, سيارات]
+  science: '("rotator cuff" OR "subacromial") AND exercise'
+- id: shoulder_dislocation
+  name: Shoulder dislocation and instability
+  name_ar: خلع الكتف
+  category: rehab
+  fit: 4
+  keywords:
+    arz: [خلع الكتف, خلع الكتف المتكرر, تمارين بعد خلع الكتف]
+    ar: [علاج خلع الكتف, عدم ثبات الكتف]
+    en: [shoulder dislocation, shoulder instability exercises]
+  trend: [خلع الكتف]
+  trend_proxy: []
+  match: [["@shoulder"], [خلع*, dislocat*, instabil*, عدم ثبات]]
+  science: '"shoulder instability" AND (rehabilitation OR surgery)'
+- id: frozen_shoulder
+  name: Frozen shoulder
+  name_ar: الكتف المتجمد
+  category: rehab
+  fit: 3
+  keywords:
+    arz: [الكتف المتجمد, تيبس الكتف]
+    ar: [علاج الكتف المتجمدة, متلازمة الكتف المتجمد]
+    en: [frozen shoulder, frozen shoulder exercises]
+  trend: [تيبس الكتف]
+  trend_proxy: []
+  match: [[الكتف المتجمد*, كتف متجمد*, تيبس الكتف, تجمد الكتف, frozen shoulder, adhesive capsulitis]]
+  science: '"adhesive capsulitis" AND (exercise OR injection)'
+- id: ankle_sprain
+  name: Ankle sprain and instability
+  name_ar: التواء الكاحل
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [جزع الكاحل, جزع في الرجل, رجلي اتلوت, تمارين بعد جزع الكاحل, جزع الانكل]
+    ar: [التواء الكاحل, علاج التواء الكاحل, تأهيل الكاحل]
+    en: [ankle sprain, ankle sprain rehab, chronic ankle instability]
+  trend: [التواء الكاحل, تمزق اربطة الكاحل]
+  trend_proxy: []
+  match: [["@ankle", جزع*, القدم, رجلي اتلوت*, رجلي اتلو*], [التواء*, جزع*, لوي*, اتلوت*, sprain*, instability, roll*, twist*, "@rehab", "@pain"]]
+  exclude: [جزع النخل*, جذع النخل*]
+  science: '("ankle sprain" OR "chronic ankle instability") AND exercise'
+- id: achilles
+  name: Achilles tendon
+  name_ar: وتر أكيليس
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [وتر اكيلس, قطع وتر اكيلس, وجع وتر اكيلس]
+    ar: [التهاب وتر أخيل, تمزق وتر أخيل, وتر العرقوب]
+    en: [achilles tendonitis, achilles tendinopathy exercises, achilles rupture]
+  trend: [وتر اكيلس, وتر العرقوب]
+  trend_proxy: []
+  match: [[اكيل*, اخيل*, العرقوب, achilles]]
+  science: '"Achilles tendinopathy" AND (loading OR exercise)'
+- id: plantar_fasciitis
+  name: Plantar fasciitis / heel pain
+  name_ar: وجع الكعب والشوكة العظمية
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [شوكة الكعب, وجع الكعب الصبح, وجع كعب الرجل, مسمار الكعب]
+    ar: [الشوكة العظمية, التهاب اللفافة الأخمصية, ألم الكعب]
+    en: [plantar fasciitis, heel pain in the morning, plantar fasciitis exercises]
+  trend: [الشوكة العظمية, شوكة القدم]
+  trend_proxy: []
+  match: [[الشوكه العظميه, شوكه عظميه, شوكه الكعب, اللفافه الاخمصيه, مسمار الكعب, وجع الكعب, وجع كعب*, الم الكعب, كعب رجل*, plantar, heel pain, heel spur*]]
+  science: '"plantar fasciitis" AND (exercise OR loading)'
+- id: flat_feet
+  name: Flat feet and foot mechanics
+  name_ar: الفلات فوت
+  category: movement
+  fit: 5
+  keywords:
+    arz: [الفلات فوت, فلات فوت والجيم, تمارين الفلات فوت]
+    ar: [القدم المسطحة, تسطح القدم, تمارين القدم المسطحة]
+    en: [flat feet, flat feet exercises, flat feet squat]
+    arabizi: [flat foot 3elag]
+  trend: [الفلات فوت, القدم المسطحة]
+  trend_proxy: []
+  match: [[فلات فوت, الفلات, فلاتفوت, القدم المسطح*, القدم الفلات, تسطح القدم, flat feet, flat foot, flatfoot, foot arch*, fallen arch*, pes planus, overpronation]]
+  science: '(flatfoot OR "pes planus" OR "foot posture") AND (injury OR exercise)'
+- id: hamstring
+  name: Hamstring injury
+  name_ar: العضلة الخلفية
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [شد العضلة الخلفية, تمزق الخلفية, اصابة العضلة الخلفية, شد في الخلفية]
+    ar: [تمزق العضلة الخلفية]
+    en: [hamstring injury, hamstring strain rehab, why hamstring injuries recur, nordic hamstring]
+  trend: [العضلة الخلفية, تمزق العضلة الخلفية]
+  trend_proxy: []
+  match: [[العضله الخلفيه, عضله خلفيه, الخلفيه للفخذ, تمزق الخلفيه, شد في الخلفيه, شد الخلفيه, هامسترينج*, اوتار المابض, hamstring*, nordic curl*]]
+  science: '"hamstring injury" AND (recurrence OR "return to sport" OR prevention)'
+- id: groin_adductor
+  name: Groin / adductor injury
+  name_ar: العضلة الضامة
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [العضلة الضامة, شد العضلة الضامة, تمزق العضلة الضامة, وجع الضامة]
+    ar: [إصابة العضلة الضامة, علاج تمزق العضلة الضامة]
+    en: [groin strain, adductor strain, copenhagen adduction exercise]
+  trend: [العضلة الضامة]
+  trend_proxy: []
+  match: [[الضامه, ضامه, adductor*, groin*, copenhagen adduct*, copenhagen plank*, osteitis pubis, pubalgia]]
+  science: '(groin OR adductor) AND (injury) AND (exercise OR prevention)'
+- id: muscle_strain
+  name: Muscle strains and pulled muscles
+  name_ar: الشد والتمزق العضلي
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [الشد العضلي, شد في السمانة, تمزق السمانة, الشد العضلي بعد التمرين]
+    ar: [تمزق عضلي, علاج التمزق العضلي, الشد العضلي]
+    en: [muscle strain, pulled muscle, calf strain, muscle tear recovery time]
+  trend: [الشد العضلي, تمزق عضلي]
+  trend_proxy: []
+  match: [[تمزق عضلي, التمزق العضلي, تمزق في العضل*, تمزق بالعضل*, شد عضلي, الشد العضلي, شد في السمانه, السمانه, تمزق السمانه, muscle strain*, pulled muscle*, muscle tear*, calf strain*, muscle injur*, اصابه عضليه, اصابات عضليه]]
+  science: '"muscle injury" AND ("return to sport" OR rehabilitation)'
+- id: elbow_tendon
+  name: Tennis elbow (tennis, padel, gym)
+  name_ar: تنس البو
+  category: rehab
+  fit: 4
+  keywords:
+    arz: [تنس البو, وجع الكوع, وجع الكوع في الجيم, وجع الكوع من البادل]
+    ar: [مرفق التنس, علاج مرفق التنس, ألم الكوع]
+    en: [tennis elbow, tennis elbow exercises, golfer's elbow, padel elbow]
+  trend: [وجع الكوع, التهاب الكوع]
+  trend_proxy: []
+  match: [[تنس البو, تنس ايلبو, مرفق التنس, وجع الكوع, وجع كوع*, الم الكوع, كوعي, padel elbow, جولف البو, tennis elbow, golfer s elbow, golfers elbow, elbow pain, epicondyl*]]
+  science: '"lateral epicondylitis" OR "lateral elbow tendinopathy" AND exercise'
+- id: neck_pain
+  name: Neck pain and posture
+  name_ar: وجع الرقبة
+  category: rehab
+  fit: 4
+  keywords:
+    arz: [وجع الرقبة, رقبتي بتوجعني, وجع الرقبة والكتف, طقطقة الرقبة]
+    ar: [ألم الرقبة, علاج ألم الرقبة, خشونة الرقبة]
+    en: [neck pain, neck pain exercises, forward head posture]
+  trend: [وجع الرقبة, ألم الرقبة]
+  trend_proxy: []
+  match: [[رقبه, رقبت*, neck, forward head, عنق, العنق], ["@pain", خشون*, posture, "@rehab"]]
+  exclude: [neckline]
+  science: '"neck pain" AND exercise'
+- id: return_to_sport
+  name: Return to sport after injury
+  name_ar: الرجوع للملاعب بعد الإصابة
+  category: rehab
+  fit: 5
+  keywords:
+    arz: [الرجوع للجيم بعد الاصابة, ارجع للتمرين بعد الاصابة, الرجوع للكورة بعد الاصابة]
+    ar: [العودة للرياضة بعد الإصابة, التأهيل الرياضي]
+    en: [return to sport after injury, return to running after injury, return to gym after injury]
+  trend: []
+  trend_proxy: [التأهيل الرياضي]
+  match: [[return to sport, return to play, return to running, returning from injury, return from injury, back from injury, rts, العوده للرياضه, العوده للملاعب, الرجوع للملاعب, الرجوع للجيم, ارجع للجيم, ارجع للتمرين, return to gym, تاهيل رياضي, التاهيل الرياضي, ارجع العب, يعود للملاعب, عودته للملاعب, العوده بعد الاصابه, بعد الاصابه]]
+  science: '"return to sport" AND criteria'
+- id: rest_vs_load
+  name: Rest vs loading an injury
+  name_ar: الراحة ولا الحمل
+  category: controversy
+  fit: 5
+  keywords:
+    arz: [اتمرن وانا مصاب, الراحة ولا التمرين مع الاصابة, اتمرن مع الوجع]
+    ar: [التمرين مع الإصابة, هل الراحة تعالج الإصابة]
+    en: [should i train through pain, rest vs exercise injury, physical therapy not working, pain came back after physical therapy]
+  trend: []
+  trend_proxy: []
+  match: [[train* through pain, training with pain, exercise with pain, workout with pain, rest or, rest vs, الراحه تعالج, too much rest, complete rest, not working, physical therapy, physio, physiotherapy, اتمرن مع الوجع, التمرين مع الاصابه, اتمرن وانا مصاب, العلاج الطبيعي, علاج طبيعي], [rest, load*, pain*, injur*, worse, help*, working, راح*, الوجع, وجع*, اصاب*, تمرين*, اتمرن]]
+  science: '("exercise into pain" OR "painful exercises") AND "musculoskeletal pain"'
+- id: injections_prp
+  name: Injections - PRP, cortisone, hyaluronic acid
+  name_ar: حقن البلازما والكورتيزون
+  category: controversy
+  fit: 4
+  keywords:
+    arz: [حقن البلازما للركبة, حقنة الكورتيزون للكتف, حقن الركبة]
+    ar: [حقن البلازما, حقن الكورتيزون, حقن الهيالورونيك للركبة]
+    en: [prp injection knee, cortisone injection shoulder, does prp work]
+  trend: [حقن البلازما, حقن الركبة]
+  trend_proxy: []
+  match: [[حقن*, حقنه, inject*, prp, cortison*, corticosteroid*], [بلازما*, كورتيزون*, هيالورون*, زيتيه, "@knee", "@shoulder", مفصل*, prp, cortison*, corticosteroid*, hyaluron*, tendon*, joint*]]
+  exclude: [شعر*, بشره*, hair*, botox, face]
+  science: '("platelet-rich plasma" OR corticosteroid) AND (tendinopathy OR osteoarthritis)'
+- id: massage_cupping
+  name: Massage, cupping, dry needling, massage guns
+  name_ar: الحجامة والمساج
+  category: controversy
+  fit: 4
+  keywords:
+    arz: [الحجامة للضهر, الحجامة للرياضيين, المساج بعد التمرين, جهاز المساج]
+    ar: [فوائد الحجامة للرياضيين, الإبر الجافة]
+    en: [cupping therapy, does cupping work, massage gun benefits, dry needling]
+  trend: [الحجامة]
+  trend_proxy: []
+  match: [[حجامه*, الحجامه, الابر الجافه, ابر جافه, مساج*, cupping, massage gun*, sports massage, dry needling, foam roll*]]
+  exclude: [ستات, سيدات, bra]
+  science: '(cupping OR "dry needling" OR "massage gun") AND "musculoskeletal"'
+- id: posture_correction
+  name: Posture correction
+  name_ar: تصحيح القوام
+  category: controversy
+  fit: 5
+  keywords:
+    arz: [تعديل القوام, حزام تعديل الضهر, تمارين القوام, ازاي افرد ضهري]
+    ar: [تصحيح القوام, تحدب الظهر, تمارين تحدب الظهر]
+    en: [fix posture, posture corrector, anterior pelvic tilt, rounded shoulders]
+  trend: [تحدب الظهر]
+  trend_proxy: [تمارين القوام]
+  match: [[القوام, قوام*, حزام الضهر, حزام الظهر, حزام تعديل, افرد ضهري, تحدب*, انحراف القوام, posture*, pelvic tilt, rounded shoulders, kyphosis]]
+  exclude: [قوام الكيك, قوامه, قوامها]
+  science: 'posture AND ("back pain" OR "neck pain") AND (association OR causation)'
+- id: squat_mechanics
+  name: Squat mechanics and body proportions
+  name_ar: ميكانيكا السكوات
+  category: movement
+  fit: 5
+  keywords:
+    arz: [السكوات الصح, اخطاء السكوات, عمق السكوات, كعبي بيترفع في السكوات]
+    ar: [طريقة السكوات الصحيحة, تمرين القرفصاء]
+    en: [squat form, squat depth, long femurs squat, butt wink]
+  trend: []
+  trend_proxy: [السكوات, تمرين السكوات]
+  match: [[سكوات*, squat*, القرفصاء, butt wink], [صح, الصح*, اخطاء, غلط, عمق, كعب*, طريقه, تمرين القرفصاء, form, depth, femur*, technique, mechanic*, butt wink, stance, heel*, mistake*, ankle mobility]]
+  science: 'squat AND (anthropometry OR "femur length" OR kinematics)'
+- id: stretching_mobility
+  name: Stretching, warm-up, mobility
+  name_ar: الإطالة والإحماء
+  category: movement
+  fit: 5
+  keywords:
+    arz: [الاستطالة قبل التمرين, الاطالة قبل ولا بعد التمرين, تسخين قبل الجيم]
+    ar: [تمارين الإطالة, الإحماء قبل التمرين, تمارين المرونة]
+    en: [stretching before workout, does stretching prevent injury, hip mobility, warm up exercises]
+  trend: [تمارين الاطالة, تمارين استطالة]
+  trend_proxy: []
+  match: [[استطال*, اطاله, الاطاله, اطالات, احماء, الاحماء, تسخين*, مرونه, المرونه, stretching, stretches, warm up, warmup, mobility]]
+  exclude: [الشعر, الرموش, تسخين الاكل, تسخين الفرن, scooter*, electric mobility, urban mobility]
+  science: 'stretching AND ("injury prevention" OR "range of motion") AND "strength training"'
+- id: muscle_soreness
+  name: Muscle soreness and recovery (ice, sauna, sleep)
+  name_ar: تكسير العضلات والاستشفاء
+  category: training
+  fit: 4
+  keywords:
+    arz: [وجع العضلات بعد التمرين, تكسير الجسم بعد الجيم, الاستشفاء العضلي, التلج بعد التمرين]
+    ar: [ألم العضلات بعد التمرين, حمام الثلج للرياضيين]
+    en: [muscle soreness, doms, ice bath after workout, muscle recovery]
+  trend: [الم العضلات, وجع العضلات]
+  trend_proxy: []
+  match: [[تكسير الجسم, تكسير العضلات, الم العضلات, وجع العضلات, استشفاء*, حمام الثلج, حمام تلج, التلج بعد, muscle soreness, doms, ice bath*, cold plunge*, muscle recovery, sauna*]]
+  science: '("delayed onset muscle soreness" OR "cold water immersion") AND recovery'
+- id: strength_basics
+  name: Strength training and progressive overload
+  name_ar: تمارين القوة وزيادة الأحمال
+  category: training
+  fit: 5
+  keywords:
+    arz: [ازاي ازود الاوزان في الجيم, تمارين القوة, ثبات الاوزان في الجيم, جدول تمارين للمبتدئين]
+    ar: [التحميل التدريجي, تمارين المقاومة, تدريب القوة]
+    en: [progressive overload, strength training for beginners, training to failure, strength training over 40]
+  trend: []
+  trend_proxy: [جدول تمارين, تمارين القوة]
+  match: [[تمارين القوه, تدريب القوه, تمارين المقاومه, تحميل تدريجي, التحميل التدريجي, ازود الاوزان, زياده الاوزان, ثبات الاوزان, جدول تمارين, progressive overload, strength training, resistance training, training to failure, hypertrophy]]
+  science: '"resistance training" AND (progression OR failure) AND strength'
+- id: core_belly_fat
+  name: Belly fat and core training
+  name_ar: الكرش وتمارين البطن
+  category: controversy
+  fit: 3
+  keywords:
+    arz: [ازاي انزل الكرش, تمارين البطن, تمارين الكرش, حرق دهون البطن]
+    ar: [التخلص من دهون البطن, تمارين حرق دهون البطن]
+    en: [lose belly fat, spot reduction, ab exercises belly fat]
+    arabizi: [anazel el kersh]
+  trend: [تمارين البطن, الكرش]
+  trend_proxy: []
+  match: [[كرش*, دهون البطن, تمارين البطن, تمارين بطن, belly fat, spot reduc*, ab workout*, abs workout*, visceral fat, kersh]]
+  science: '"spot reduction" OR ("abdominal fat" AND "exercise training")'
+- id: fat_loss
+  name: Fat loss and dieting
+  name_ar: التخسيس والدايت
+  category: nutrition
+  fit: 3
+  keywords:
+    arz: [الدايت, ازاي اخس, ثبات الوزن, دايت العيش البلدي, نظام غذائي للتخسيس]
+    ar: [إنقاص الوزن, الصيام المتقطع, السعرات الحرارية]
+    en: [calorie deficit, weight loss plateau, intermittent fasting]
+  trend: [الدايت, التخسيس]
+  trend_proxy: []
+  match: [[دايت*, الدايت, تخسيس*, اخس, انقاص الوزن, خساره الوزن, ثبات الوزن, الصيام المتقطع, سعرات*, calorie deficit, weight loss, fat loss, intermittent fasting, cutting diet]]
+  science: '"energy restriction" AND "resistance training" AND "lean mass"'
+- id: weight_loss_injections
+  name: Weight-loss injections (GLP-1)
+  name_ar: حقن التخسيس
+  category: nutrition
+  fit: 2
+  keywords:
+    arz: [حقن التخسيس, حقن مونجارو, اوزمبك للتخسيس]
+    ar: [أوزمبيك, مونجارو, أضرار حقن التخسيس]
+    en: [ozempic muscle loss, mounjaro, glp-1 strength training]
+  trend: [حقن التخسيس, مونجارو]
+  trend_proxy: []
+  match: [[اوزمب*, مونجارو*, مونجرو*, حقن التخسيس, ساكسندا, ozempic, mounjaro, wegovy, semaglutide, tirzepatide, glp 1]]
+  science: '(semaglutide OR tirzepatide) AND ("lean mass" OR "muscle mass")'
+- id: creatine
+  name: Creatine
+  name_ar: الكرياتين
+  category: nutrition
+  fit: 3
+  keywords:
+    arz: [الكرياتين, الكرياتين بيعمل ايه, اضرار الكرياتين, الكرياتين والكلى]
+    ar: [فوائد الكرياتين, أضرار الكرياتين]
+    en: [creatine, creatine side effects, creatine kidney]
+  trend: [الكرياتين, كرياتين]
+  trend_proxy: []
+  match: [[كرياتين*, creatine]]
+  exclude: [creatine kinase]
+  science: 'creatine AND supplementation AND (safety OR kidney)'
+- id: protein
+  name: Protein intake
+  name_ar: البروتين
+  category: nutrition
+  fit: 3
+  keywords:
+    arz: [محتاج كام جرام بروتين, الواي بروتين, اضرار البروتين, ارخص مصادر البروتين]
+    ar: [احتياج البروتين اليومي, أضرار مكملات البروتين, واي بروتين]
+    en: [how much protein per day, whey protein side effects, protein per meal]
+  trend: [واي بروتين]
+  trend_proxy: [البروتين]
+  match: [[واي بروتين, الواي, مصادر البروتين, مكملات البروتين, اضرار البروتين, جرام بروتين, احتياج البروتين, whey, protein intake, grams of protein, protein powder*, protein per, how much protein, high protein]]
+  science: '"protein intake" AND "resistance training"'
+- id: gym_injury_beginners
+  name: Gym injuries and beginner mistakes
+  name_ar: إصابات الجيم
+  category: training
+  fit: 5
+  keywords:
+    arz: [اصابات الجيم, اخطاء المبتدئين في الجيم, الجيم للمبتدئين]
+    ar: [إصابات كمال الأجسام, أخطاء التمرين]
+    en: [gym injuries, beginner gym mistakes, how to prevent gym injuries]
+  trend: []
+  trend_proxy: [الجيم للمبتدئين]
+  match: [["@gym"], [اصاب*, اخطاء, غلطات, غلط, مبتدي*, للمبتديين, injur*, mistake*, beginner*]]
+  science: '"resistance training" AND "injury" AND (incidence OR prevention)'
+- id: running_injury
+  name: Running and running injuries
+  name_ar: إصابات الجري
+  category: training
+  fit: 5
+  keywords:
+    arz: [وجع القصبة من الجري, ازاي ابدا اجري, الجري بيوجع الركبة]
+    ar: [إصابات الجري, ألم قصبة الساق]
+    en: [shin splints, running injuries, does running ruin your knees, how to start running]
+  trend: []
+  trend_proxy: [الجري]
+  match: [[shin splint*, running injur*, runner*, running, marathon*, جري, الجري, اجري, ماراثون*, قصبه الساق, القصبه], ["@pain", "@knee", splint*, قصبه*, القصبه, "@rehab", ازاي, start*, train*, beginner*]]
+  exclude: [running back, running for, الجاري, front runner*, runner up, runners up]
+  science: '"running-related injuries" AND ("training load" OR prevention)'
+- id: padel_injury
+  name: Padel and tennis injuries
+  name_ar: إصابات البادل
+  category: training
+  fit: 5
+  keywords:
+    arz: [اصابات البادل, البادل, تمارين للبادل]
+    ar: [إصابات التنس, رياضة البادل]
+    en: [padel injuries, padel warm up, tennis injuries]
+  trend: []
+  trend_proxy: [بادل, البادل]
+  match: [[بادل, البادل, padel, تنس, التنس, tennis], ["@pain", "@rehab", احماء*, warm*, تمزق*, tear*, withdraw*, انسحاب*, ينسحب*]]
+  exclude: [تنس البو, tennis elbow, مرفق التنس]
+  science: '(padel OR tennis) AND injury AND (epidemiology OR prevention)'

@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Launcher: runs the engine with the project's own Python.
+cd "$(dirname "$0")" || exit 1
+PY=.venv/bin/python; [ -x "$PY" ] || PY=.venv/Scripts/python.exe
+[ -x "$PY" ] || { echo "Not installed yet. Run: bash scripts/install.sh"; exit 1; }
+exec "$PY" -m engine "$@"

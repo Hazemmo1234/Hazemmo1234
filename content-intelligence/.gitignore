@@ -1,0 +1,15 @@
+.venv/
+.env
+# Research data and reports stay on this computer. They hold public comments about people's health,
+# links to the commenters, and your content strategy. Do not commit them to a public repository.
+data/*
+!data/.gitkeep
+!data/seed/
+data/seed/*
+!data/seed/.gitkeep
+reports/*
+!reports/.gitkeep
+logs/*
+!logs/.gitkeep
+__pycache__/
+.pytest_cache/
