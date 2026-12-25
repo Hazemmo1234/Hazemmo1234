@@ -6,7 +6,8 @@
 
 | What | Result |
 |---|---|
-| YouTube API with a real key | **Not run yet.** Waiting for the key |
+| YouTube API with a real key | **Passed** on 25 Dec 2026, run by the owner in GitHub Codespaces from an iPad: key accepted, 5 Arabic search results with date, duration and views, 1 channel, 5 comments. 1 search and 4 units used |
+| Own YouTube channel with a real key | Not run. The owner has no channel |
 | Instagram with the real account | **Not run yet.** Waiting for authorization |
 | Google's live answer to a wrong key | Passed: clear message, nothing stored, no other route used, key absent from logs |
 | Installer and YouTube commands in a fresh copy | Passed |
@@ -16,7 +17,7 @@
 | Public-page collector in the first version | Passed: 68 requests worked, 11 single videos failed; stopped by hand after 8 minutes |
 | Own-account screens in Chromium | Passed with made-up data in a temporary folder |
 
-## Automated: 153 passed
+## Automated: 154 passed
 
 `.venv/bin/python -m pytest -q`, about 30 seconds, no network. Covers the official connections with answers shaped like Google's and Meta's documentation: error types, quotas, token renewal, login checks, missing metrics, missing permissions, history, separation of own and competitor data, and that no token reaches an address, log, report or Git. Also covers Arabic text handling, trend rules, scoring, confidence, outliers, gaps, injury stories, parsers, privacy cleaning, reports, backup and all dashboard sections. Reddit and the YouTube Data API are tested on saved samples only.
 

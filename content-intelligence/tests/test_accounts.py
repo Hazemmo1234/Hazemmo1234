@@ -527,9 +527,16 @@ def test_dashboard_shows_own_data_without_token(token, tmp_path, monkeypatch):
 
 
 def test_pasted_key_is_checked_without_repeating_it():
-    from engine.__main__ import key_problem, once
+    from engine.__main__ import key_problem
+    from engine.config import once
     assert key_problem(KEY) is None and key_problem("AQ." + "a1_-" * 12) is None
     real = "AIza" + "".join(chr(97 + i % 26) for i in range(35))
     assert once(real) == once(real * 2) == once(real * 3) == real and once("") == ""
     for bad, word in (("", "nothing"), ("./ci youtube key", "command"), (KEY[:12], "12 characters"), (KEY + " x", "characters")):
         assert word in key_problem(bad) and KEY[:12] not in key_problem(bad)
+
+
+def test_instagram_token_pasted_twice_is_kept_once(monkeypatch):
+    t = "EAA" + "".join(chr(97 + i % 26) for i in range(180))
+    monkeypatch.setattr("getpass.getpass", lambda prompt: t * 2)
+    assert instagram._hidden("x") == t

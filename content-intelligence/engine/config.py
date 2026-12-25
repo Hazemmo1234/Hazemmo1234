@@ -49,6 +49,11 @@ def save_env(key, value):
         safety.register(value)
 
 
+def once(k):
+    """Tablets can paste the same text two or more times. Keep one copy."""
+    return next((k[:n] for n in range(30, len(k) // 2 + 1) if len(k) % n == 0 and k == k[:n] * (len(k) // n)), k)
+
+
 def _yaml(name):
     p = CONFIG / name
     return (yaml.safe_load(p.read_text(encoding="utf-8")) or {}) if p.exists() else {}

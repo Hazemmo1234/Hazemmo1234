@@ -127,7 +127,7 @@ def refresh(tok, force=False):
 
 # --- connecting -------------------------------------------------------------
 def _hidden(prompt):
-    return getpass.getpass(prompt).strip()
+    return config.once(getpass.getpass(prompt).strip())
 
 
 def connect_with_token(features=()):
