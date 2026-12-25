@@ -142,14 +142,17 @@ def _own(platform, a):
         print(json.dumps(accounts.questions(con, platform), ensure_ascii=False, indent=1))
 
 
+def once(k):
+    """Tablets can paste the same text two or more times. Keep one copy."""
+    return next((k[:n] for n in range(30, len(k) // 2 + 1) if len(k) % n == 0 and k == k[:n] * (len(k) // n)), k)
+
+
 def key_problem(k):
     """Why this cannot be a Google API key, or None. Never repeats what was pasted."""
     if not k:
         return "nothing arrived. Paste the key before you press Enter."
     if "ci youtube" in k or "install.sh" in k:
         return "that was the command, not the key. Start this command first, then copy the key from Google, then paste it here."
-    if len(k) % 2 == 0 and k[:len(k) // 2] == k[len(k) // 2:]:
-        return "the key was pasted twice. Paste it once."
     if not re.fullmatch(r"[\w.-]{30,200}", k, re.ASCII):
         return f"{len(k)} characters arrived, and they do not look like a Google API key. Copy it again with the copy button next to the key."
     return None
@@ -167,7 +170,7 @@ def own(a):
     if a.cmd == "youtube":
         if a.action == "key":
             import getpass
-            k = getpass.getpass("Paste the API key (it stays invisible), then press Enter: ").strip()
+            k = once(getpass.getpass("Paste the API key (it stays invisible), then press Enter: ").strip())
             why = key_problem(k)
             if why:
                 raise SystemExit(f"Nothing was saved: {why}")

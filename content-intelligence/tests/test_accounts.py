@@ -527,7 +527,9 @@ def test_dashboard_shows_own_data_without_token(token, tmp_path, monkeypatch):
 
 
 def test_pasted_key_is_checked_without_repeating_it():
-    from engine.__main__ import key_problem
+    from engine.__main__ import key_problem, once
     assert key_problem(KEY) is None and key_problem("AQ." + "a1_-" * 12) is None
-    for bad, word in (("", "nothing"), ("./ci youtube key", "command"), (KEY * 2, "twice"), (KEY[:12], "12 characters"), (KEY + " x", "characters")):
+    real = "AIza" + "".join(chr(97 + i % 26) for i in range(35))
+    assert once(real) == once(real * 2) == once(real * 3) == real and once("") == ""
+    for bad, word in (("", "nothing"), ("./ci youtube key", "command"), (KEY[:12], "12 characters"), (KEY + " x", "characters")):
         assert word in key_problem(bad) and KEY[:12] not in key_problem(bad)
