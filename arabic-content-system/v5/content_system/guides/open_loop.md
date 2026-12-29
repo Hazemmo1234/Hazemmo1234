@@ -23,9 +23,11 @@ Timings below were measured from the file and are approximate.
 ## How we use it
 
 - **Open loop: one per script of 35 s or more.** Place it right after the hook (about second 4 to 14).
-  It names something specific the viewer will get. Pay it off in the last third, in full.
+  It names something specific the viewer will get. Pay it off in full in the last 20–30%.
+  If the practical advice comes after the payoff, try moving it before.
 - The best payoff is something the viewer does on their own body.
 - The beats between the opening and the payoff must be useful alone. If they are only delay, cut the loop.
+- **Second loop (optional, 45 s or more):** as the first closes, open a smaller one. One loop closed well beats three left open.
 - **"So" test:** join each beat to the next with «عشان كده» or «بس». If only «وكمان» fits, reorder or cut.
   Use it to check the order; don't write the connector in every line.
 - **Number, time or before/after:** try each when generating hooks. It is an option, not a rule.

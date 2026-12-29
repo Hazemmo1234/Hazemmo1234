@@ -21,11 +21,11 @@ Analysis only serves the rewrite.
 1. **Read the source line by line** (an existing script) or the brief. Quote the weak passages.
 2. **Strategy:** viewer situation, reason to exist, angle (`reel-strategy`).
 3. **Fact sheet:** the claims ledger *before* writing (`fact-check`).
-4. **Structure:** story sheet or beat list (`afcon-storytelling` or `fitness-rehab-scripts`, plus `story-structure`).
+4. **Structure:** story sheet or beat list (`afcon-storytelling` or `fitness-rehab-scripts`, plus `story-structure`). At 35 s or more, map it to `content_system/guides/five_beats.md` and place the loop (`open_loop.md`).
 5. **Hooks:** at least 4 candidates of different types, scored, winner chosen (`reel-hooks`).
 6. **Draft 1** in Egyptian Arabic (`egyptian-voice`), in the format in `content_system/guides/script_format.md`.
 7. **Lint:** `python3 -I content_system/tools/lint_scripts.py <dir>`.
-8. **Second pass:** a retention edit and compression against the word budget (`retention-edit`), then a spoken read-through (`egyptian-voice`).
+8. **Second pass:** the tests in `five_beats.md`, a retention edit and compression against the word budget (`retention-edit`), then a spoken read-through (`egyptian-voice`).
 9. **Fact re-check** of the final wording (`fact-check`).
 10. **Final review:** checklist, rubric, regression (`final-review`).
 
